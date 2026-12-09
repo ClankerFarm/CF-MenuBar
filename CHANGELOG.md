@@ -2,6 +2,10 @@
 
 All notable changes to `ClankerBar` will be documented in this file.
 
+## [0.3.1] - 2026-12-09
+
+- Improved shelf function and general stability updates.
+
 ## [0.3.0] - 2026-12-09
 
 - Renamed to ClankerBar, updated smooth scrolling and cleanup tools, and removed redundant features.

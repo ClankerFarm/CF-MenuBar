@@ -553,13 +553,12 @@ final class ShelfTileView: NSView, NSDraggingSource {
     override func mouseEntered(with event: NSEvent) {
         closeButton.isHidden = false
         pinBadge?.isHidden = true
-        ShelfTooltipPopover.shared.scheduleShow(text: Self.tooltipText(for: item), for: self)
+        toolTip = Self.tooltipText(for: item)
     }
 
     override func mouseExited(with event: NSEvent) {
         closeButton.isHidden = true
         pinBadge?.isHidden = false
-        ShelfTooltipPopover.shared.hide()
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -587,10 +586,6 @@ final class ShelfTileView: NSView, NSDraggingSource {
     /// race each other.
     private func presentContextMenu(with event: NSEvent) {
         ShelfService.shared.noteInteraction()
-        // A tooltip already showing (or about to show, from a hover just
-        // before the right-click) has no reason to stick around once a
-        // context menu covers the same corner of the tile it anchors to.
-        ShelfTooltipPopover.shared.hide()
         guard let origin = ShelfActionOrigin(self) else { return }
         ShelfService.shared.resolveTileMenu(startingAt: item, from: origin, event: event) { [weak self] urls, apps, click in
             guard let self else { return }
@@ -667,7 +662,6 @@ final class ShelfTileView: NSView, NSDraggingSource {
         }
         ShelfService.shared.noteInteraction()
         window?.makeKey()
-        ShelfTooltipPopover.shared.hide()
         cancelDragPreparation()
         mouseDownPoint = event.locationInWindow
         didDrag = false

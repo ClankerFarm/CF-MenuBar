@@ -4,307 +4,594 @@
 import AppKit
 import SwiftUI
 
-/// Contents of the floating shelf panel: a header (a move handle plus actions)
-/// and the item tiles. Dropping onto the card adds items; the tiles themselves
-/// are AppKit, so they can drag several selected items out at once.
-struct ShelfView: View {
-    /// The top-right button. The floating shelf closes; the docked shelf
-    /// collapses to its pill instead of vanishing.
-    var dismissSystemImage: String = "xmark"
-    var dismissHelp: String? = nil
-    var onDismiss: (() -> Void)? = nil
-    /// The docked shelf shows the brand mark as a quiet watermark, so it reads
-    /// as the app's own tray rather than a plain floating card.
-    var brandWatermark: Bool = false
+struct ShelfRootContainerView: View {
+    @ObservedObject var session: ShelfSession
+    weak var controller: ShelfWindowController?
 
-    @EnvironmentObject private var shelf: ShelfService
-    @ObservedObject private var l10n = L10n.shared
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var clearButtonHovered = false
-    @State private var shareButtonHovered = false
-    /// The system share sheet points at a real view, which SwiftUI does not
-    /// hand out; this invisible one sits behind the share button.
-    @State private var shareAnchor = ShelfSharePickerAnchor.Anchor()
-    @State private var pinButtonHovered = false
-    @State private var closeButtonHovered = false
+    @State private var isHovered = false
+    @AppStorage(DefaultsKey.shelfColorLabelsEnabled) private var colorLabelsEnabled = true
 
-    private static let panelWidth: CGFloat = 304
-    private static let tileAreaHeight: CGFloat = 188
+    private var isDockedCollapsed: Bool {
+        session.dockedEdge != nil && !session.isDockExpanded
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            header
-            tiles
-            if !shelf.items.isEmpty {
-                bottomBar
+        ZStack {
+            if isDockedCollapsed {
+                dockedTabView
+            } else {
+                mainCardView
             }
         }
-        .padding(14)
-        .frame(width: Self.panelWidth)
         .background(
-            ZStack {
-                HUDBackdrop(cornerRadius: 18)
-                if brandWatermark { brandWatermarkLayer }
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(isDropTargeted ? Color.accentColor : Color.white.opacity(0.12),
-                              lineWidth: isDropTargeted ? 2 : 1)
-        )
-        .overlay(alignment: .topLeading) {
-            topMoveHandle
-        }
-        .animation(.easeOut(duration: 0.15), value: isDropTargeted)
-        .animation(.easeOut(duration: 0.18), value: shelf.items)
-        .onHover { inside in
-            shelf.setPointerInsidePanel(inside)
-        }
-
-    }
-
-    private var isDropTargeted: Bool {
-        shelf.dropTargeted
-    }
-
-    /// The official mark, large and faint in the corner: unmistakably ours,
-    /// never loud enough to fight the tiles.
-    private var brandWatermarkLayer: some View {
-        BrandMark(width: 128, tint: colorScheme == .light ? Color.black : Color.white)
-            .opacity(colorScheme == .light ? 0.05 : 0.08)
-            .rotationEffect(.degrees(-8))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .offset(x: 34, y: 26)
-            .allowsHitTesting(false)
-    }
-
-    private var header: some View {
-        HStack(spacing: 7) {
-            // Drag this region to move the panel; the tiles below stay free to
-            // start item drags.
-            HStack(spacing: 7) {
-                Image(systemName: "tray.full")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if !shelf.items.isEmpty {
-                    Text("\(shelf.itemCount)")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(Capsule().fill(Color.secondary.opacity(0.18)))
+            ShelfHoverAndDropOverlay(
+                session: session,
+                controller: controller,
+                onHoverChanged: { hovered in
+                    withAnimation(.easeInOut(duration: 0.14)) {
+                        isHovered = hovered
+                    }
+                    controller?.setPointerInside(hovered)
                 }
-                Spacer(minLength: 0)
+            )
+        )
+    }
+
+    private var dockedTabView: some View {
+        let edge = session.dockedEdge ?? .left
+        let tint = activeTintColor
+        return ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(.ultraThickMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(tint.opacity(0.28))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(.white.opacity(0.24), lineWidth: 0.75)
+                )
+
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(tint == .clear ? Color.secondary.opacity(0.65) : tint)
+                .frame(width: 4, height: 34)
+                .offset(x: edge == .left ? 2 : -2)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var mainCardView: some View {
+        let tint = activeTintColor
+        return ZStack {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(.ultraThickMaterial)
+            if tint != .clear {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(tint.opacity(0.14))
             }
-            .contentShape(Rectangle())
-            .overlay(WindowMoveHandle())
+            if session.isDropTargeted {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.12))
+            }
 
-            if !brandWatermark { pinButton }
-            closeButton
+            if session.isDetailOpen {
+                ShelfDetailView(session: session)
+            } else {
+                compactCardContent
+            }
+
+            if session.isCommandBarOpen {
+                ShelfCommandBarView(session: session)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+
+            if session.isOptionHeld && !session.items.isEmpty && !session.isCommandBarOpen {
+                recentActionsOverlay
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(
+                    session.isDropTargeted
+                        ? Color.accentColor.opacity(0.85)
+                        : (tint != .clear ? tint.opacity(0.45) : Color.white.opacity(0.20)),
+                    lineWidth: session.isDropTargeted ? 2.0 : 0.75
+                )
+        )
+        .popover(isPresented: $session.isCustomizeOpen, arrowEdge: .trailing) {
+            ShelfCustomizePopover(session: session)
         }
     }
 
-    private var topMoveHandle: some View {
-        WindowMoveHandle(acceptsDrops: true)
-            .frame(width: Self.panelWidth - (brandWatermark ? 58 : 96), height: 55)
-    }
+    private var compactCardContent: some View {
+        VStack(spacing: 0) {
+            compactHeader
+                .padding(.top, 8)
+                .padding(.horizontal, 10)
 
-    private var pinButton: some View {
-        Button { shelf.togglePin() } label: {
-            Image(systemName: shelf.isPinned ? "pin.fill" : "pin")
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 30, height: 30)
-                .background(
-                    Circle().fill(shelf.isPinned
-                                  ? Color.accentColor.opacity(pinButtonHovered ? 0.30 : 0.20)
-                                  : Color.white.opacity(pinButtonHovered ? 0.18 : 0.11))
-                )
-                .overlay(
-                    Circle().strokeBorder(shelf.isPinned
-                                          ? Color.accentColor.opacity(0.65)
-                                          : Color.white.opacity(pinButtonHovered ? 0.75 : 0.32),
-                                          lineWidth: 1)
-                )
-                .contentShape(Circle())
+            Spacer(minLength: 4)
+
+            if session.items.isEmpty {
+                emptyStateView
+            } else {
+                fannedStackView
+            }
+
+            Spacer(minLength: 4)
+
+            compactFooter
+                .padding(.bottom, 10)
+                .padding(.horizontal, 12)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(shelf.isPinned ? Color.accentColor : Color.secondary)
-        .onHover { pinButtonHovered = $0 }
-        .help(shelf.isPinned ? l10n.s.shelfUnpin : l10n.s.shelfPin)
-        .accessibilityLabel(shelf.isPinned ? l10n.s.shelfUnpin : l10n.s.shelfPin)
-    }
-
-    private var closeButton: some View {
-        Button { (onDismiss ?? { shelf.close() })() } label: {
-            Image(systemName: dismissSystemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 30, height: 30)
-                .background(
-                    Circle()
-                        .fill(Color.white.opacity(closeButtonHovered ? 0.18 : 0.11))
-                )
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.white.opacity(closeButtonHovered ? 0.75 : 0.32), lineWidth: 1)
-                )
-                .contentShape(Circle())
+        .overlay(alignment: .bottom) {
+            if let message = session.statusMessage {
+                Text(message)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(session.statusIsError ? .red : .primary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 34)
+                    .transition(.opacity)
+            }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .onHover { closeButtonHovered = $0 }
-        .help(dismissHelp ?? l10n.s.menuClose)
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 8) {
-            Text(l10n.s.shelfHint)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+    private var compactHeader: some View {
+        let showControls = isHovered || session.isPinned || session.alwaysShowIndicator
+        return HStack(spacing: 6) {
+            Button {
+                let clear = NSEvent.modifierFlags.contains(.option)
+                ShelfService.shared.closeShelf(session, clearContents: clear)
+            } label: {
+                Image(systemName: session.isOptionHeld ? "trash.circle.fill" : "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(session.isOptionHeld ? .red : .secondary)
+                    .frame(width: 20, height: 20)
+                    .background(Color.primary.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Close the shelf (hold Option to clear shelf content)")
+            .opacity(isHovered || session.isOptionHeld ? 1 : 0)
+
+            Spacer()
+
+            if activeTintColor != .clear && (session.alwaysShowIndicator || isHovered) {
+                Circle()
+                    .fill(activeTintColor)
+                    .frame(width: 8, height: 8)
+            }
+
+            Button {
+                session.isPinned.toggle()
+                if !session.isPinned, session.dockedEdge != nil, !isHovered {
+                    controller?.collapseDocked()
+                }
+            } label: {
+                Image(systemName: session.isPinned ? "pin.fill" : "pin")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(session.isPinned ? Color.accentColor : .secondary)
+                    .frame(width: 20, height: 20)
+                    .background(Color.primary.opacity(session.isPinned ? 0.14 : 0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Pin or unpin the shelf")
+            .opacity(showControls ? 1 : 0)
+
+            Menu {
+                overflowMenuContent
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .background(Color.primary.opacity(0.08), in: Circle())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Perform tasks with the files in the shelf")
+            .opacity(isHovered ? 1 : 0)
+        }
+        .animation(.easeInOut(duration: 0.12), value: isHovered)
+    }
+
+    private var emptyStateView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "tray.and.arrow.down")
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Drop files here")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            if !ShelfService.shared.recentShelves.isEmpty {
+                Button {
+                    ShelfService.shared.restoreLastClosedShelf(into: session)
+                } label: {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .help("Restore previous shelf")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var fannedStackView: some View {
+        let visible = Array(session.sortedItems.prefix(4))
+        let angles = ShelfStackLayout.angles(numberOfItems: visible.count)
+        let opacities = ShelfStackLayout.opacities(forNumberOfItems: visible.count)
+        let offsets = ShelfStackLayout.offsets(forNumberOfItems: visible.count)
+
+        return ZStack {
+            ForEach(Array(visible.enumerated()), id: \.element.id) { idx, item in
+                let revIdx = visible.count - 1 - idx
+                let displayItem = visible[revIdx]
+                let angle = angles[idx]
+                let opacity = opacities[idx]
+                let offset = offsets[idx]
+
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.9))
+                    .frame(width: 72, height: 72)
+                    .overlay(
+                        Image(nsImage: displayItem.icon)
+                            .resizable()
+                            .aspectRatio(contentMode: displayItem.hasContentThumbnail ? .fill : .fit)
+                            .frame(width: 62, height: 62)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    )
+                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
+                    .opacity(opacity)
+                    .rotationEffect(.degrees(angle))
+                    .offset(offset)
+            }
+
+            if session.items.count > 1 {
+                Text("\(session.items.count)")
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor, in: Capsule())
+                    .offset(x: 34, y: -32)
+            }
+        }
+        .frame(width: 112, height: 96)
+        .overlay(
+            ShelfStackDragSourceOverlay(
+                session: session,
+                onOpenDetail: { session.isDetailOpen = true }
+            )
+        )
+    }
+
+    private var compactFooter: some View {
+        VStack(spacing: 1) {
+            Text(session.displayTitle)
+                .font(.system(size: 11.5, weight: .semibold))
                 .lineLimit(1)
-            Spacer(minLength: 8)
-            shareButton
-            clearButton
+                .truncationMode(.middle)
+            if !session.items.isEmpty {
+                Text(session.subtitleText)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
-        .frame(minHeight: 30)
+        .frame(maxWidth: .infinity)
     }
 
-    private var shareButton: some View {
-        // Nothing to send means a button that has to read as unavailable,
-        // hover included, instead of looking exactly like the live one.
-        let enabled = shelf.hasFilesForActions
-        let hovered = shareButtonHovered && enabled
-        return Button(action: shareAction) {
-            footerButtonFace(systemImage: "square.and.arrow.up", tint: .accentColor, hovered: hovered)
-                .background(ShelfSharePickerAnchor(anchor: shareAnchor))
+    private var recentActionsOverlay: some View {
+        let recent = ShelfService.shared.recentActionIDs
+        return VStack(spacing: 6) {
+            Text("Recent Actions")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+            if recent.isEmpty {
+                Text("No recent actions")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(recent.prefix(4)) { action in
+                    Button {
+                        session.isOptionHeld = false
+                        ShelfService.shared.performAction(action, on: session)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: action.systemImage)
+                                .font(.system(size: 11))
+                            Text(action.title)
+                                .font(.system(size: 11, weight: .medium))
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(hovered ? Color.accentColor : Color.secondary)
-        .opacity(enabled ? 1 : 0.4)
-        .onHover { shareButtonHovered = $0 }
-        .disabled(!enabled)
-        .help(l10n.s.shelfActionShare)
-        .accessibilityLabel(l10n.s.shelfActionShare)
-    }
-
-    private var clearButton: some View {
-        Button(action: trashAction) {
-            footerButtonFace(systemImage: shelf.selection.isEmpty ? "trash" : "trash.fill",
-                             tint: .red,
-                             hovered: clearButtonHovered)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(clearButtonHovered ? Color.red.opacity(0.82) : Color.secondary)
-        .onHover { clearButtonHovered = $0 }
-        .help(shelf.selection.isEmpty ? l10n.s.shelfClearAll : l10n.s.shelfRemoveSelected)
-    }
-
-    /// The shared face of the footer's two buttons.
-    private func footerButtonFace(systemImage: String, tint: Color, hovered: Bool) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 12, weight: .semibold))
-            .frame(width: 42, height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(tint.opacity(hovered ? 0.20 : 0.07))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(tint.opacity(hovered ? 0.34 : 0.12), lineWidth: 0.8)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-
-    private var title: String {
-        shelf.selection.isEmpty
-            ? l10n.s.shelfTitle
-            : String(format: l10n.s.shelfSelectedFormat, shelf.selection.count)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.ultraThinMaterial)
     }
 
     @ViewBuilder
-    private var tiles: some View {
-        if shelf.items.isEmpty {
-            emptyState
-        } else {
-            ShelfTilesView(items: shelf.visibleItems,
-                           contentRevision: shelf.contentRevision,
-                           selection: shelf.selection,
-                           expandedBatches: shelf.expandedBatches,
-                           pinnedIDs: shelf.pinnedIDs,
-                           revealID: shelf.revealTargetID,
-                           revealSerial: shelf.addSerial)
-                .frame(height: Self.tileAreaHeight)
-        }
-    }
-
-    private var emptyState: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-            .foregroundStyle(.secondary.opacity(0.4))
-            .frame(height: Self.tileAreaHeight)
-            .overlay(
-                VStack(spacing: 8) {
-                    Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 21))
-                        .foregroundStyle(.secondary)
-                    Text(l10n.s.shelfEmpty)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
+    private var overflowMenuContent: some View {
+        if !session.items.isEmpty {
+            Button("Open Detail View") { session.isDetailOpen = true }
+            Button("Open Command Bar…") { session.isCommandBarOpen = true }
+            Divider()
+            ForEach(ShelfService.shared.availableActions(for: session).prefix(8)) { action in
+                Button(action.title) {
+                    ShelfService.shared.performAction(action, on: session)
                 }
-            )
-            .overlay(WindowMoveHandle(acceptsDrops: true))
-    }
-
-    private func shareAction() {
-        // The share sheet needs the living files, and resolving them is disk
-        // work: the service does it off the main thread and ignores a repeat
-        // request while the first one is still resolving.
-        let anchor = shareAnchor
-        guard let origin = anchor.origin else { return }
-        shelf.resolveActionFiles(.shareSheet, from: origin) { urls in
-            guard !urls.isEmpty else { return }
-            anchor.present(urls)
+            }
+            Divider()
+        }
+        Button("Add From Clipboard") {
+            ShelfService.shared.performAction(.addFromClipboard, on: session)
+        }
+        Menu("Sort By") {
+            ForEach(ShelfSortMode.allCases) { mode in
+                Button {
+                    session.sortMode = mode
+                } label: {
+                    HStack {
+                        Text(mode.title)
+                        if session.sortMode == mode { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+        if session.dockedEdge != nil {
+            Button("Undock Shelf") { controller?.undock() }
+        } else {
+            Button("Dock to Edge") { controller?.dockToNearestEdge() }
+        }
+        Button("Customize…") { session.isCustomizeOpen = true }
+        if !session.items.isEmpty {
+            Divider()
+            Button("Clear Shelf", role: .destructive) {
+                ShelfService.shared.performAction(.clearShelf, on: session)
+            }
         }
     }
 
-    private func trashAction() {
-        if shelf.selection.isEmpty {
-            shelf.clear()
-        } else {
-            shelf.removeItems(Array(shelf.selection))
+    private var activeTintColor: Color {
+        if session.color != .none {
+            return session.color.swiftUIColor
+        }
+        return colorLabelsEnabled ? .clear : .clear
+    }
+}
+
+// MARK: - Customize Popover
+
+private struct ShelfCustomizePopover: View {
+    @ObservedObject var session: ShelfSession
+    @State private var nameText: String = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Customize")
+                .font(.headline)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Name")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("Shelf Name", text: $nameText)
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: nameText) { _, newValue in
+                        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                        session.customName = trimmed.isEmpty ? nil : trimmed
+                    }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Color")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    ForEach(ShelfColor.allCases) { color in
+                        Button {
+                            session.color = color
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(color == .none ? Color.primary.opacity(0.12) : color.swiftUIColor)
+                                    .frame(width: 18, height: 18)
+                                if session.color == color {
+                                    Circle()
+                                        .strokeBorder(Color.primary, lineWidth: 2)
+                                        .frame(width: 22, height: 22)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help(color.title)
+                    }
+                }
+            }
+
+            Toggle("Always show indicator", isOn: $session.alwaysShowIndicator)
+            Toggle("Pin shelf", isOn: $session.isPinned)
+            Toggle("Keep shelf in own space", isOn: $session.keepInOwnSpace)
+
+            Text("These preferences apply only to this shelf.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(width: 260)
+        .onAppear {
+            nameText = session.customName ?? ""
         }
     }
 }
 
-/// Hosts the invisible view the system share sheet is anchored to. SwiftUI
-/// creates and owns that view, so the button reaches whichever one is on
-/// screen right now through the box below.
-struct ShelfSharePickerAnchor: NSViewRepresentable {
-    final class Anchor {
-        fileprivate weak var view: NSView?
-        var origin: ShelfActionOrigin? { ShelfActionOrigin(view) }
-        private let presenter = ShelfSharePresenter()
+// MARK: - AppKit Hover, Window Drag, Edge Double-Click & Inbound Drop Overlay
 
-        @discardableResult
-        func present(_ urls: [URL], completion: ((Bool) -> Void)? = nil) -> Bool {
-            guard let view else { return false }
-            return presenter.present(for: urls, from: view, completion: completion)
-        }
-    }
+private struct ShelfHoverAndDropOverlay: NSViewRepresentable {
+    let session: ShelfSession
+    weak var controller: ShelfWindowController?
+    let onHoverChanged: (Bool) -> Void
 
-    let anchor: Anchor
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        anchor.view = view
+    func makeNSView(context: Context) -> ShelfSurfaceNSView {
+        let view = ShelfSurfaceNSView()
+        view.session = session
+        view.controller = controller
+        view.onHoverChanged = onHoverChanged
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        anchor.view = nsView
+    func updateNSView(_ nsView: ShelfSurfaceNSView, context: Context) {
+        nsView.session = session
+        nsView.controller = controller
+        nsView.onHoverChanged = onHoverChanged
+    }
+}
+
+private final class ShelfSurfaceNSView: NSView {
+    weak var session: ShelfSession?
+    weak var controller: ShelfWindowController?
+    var onHoverChanged: ((Bool) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes(ShelfService.tileDropTypes)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onHoverChanged?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onHoverChanged?(false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            controller?.handleDoubleClickEdge()
+            return
+        }
+        window?.performDrag(with: event)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let session else { return [] }
+        if session.dockedEdge != nil && !session.isDockExpanded {
+            controller?.expandDocked()
+        }
+        guard ShelfService.shared.canAcceptPasteboard(sender.draggingPasteboard) else { return [] }
+        session.isDropTargeted = true
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let session,
+              ShelfService.shared.canAcceptPasteboard(sender.draggingPasteboard) else { return [] }
+        session.isDropTargeted = true
+        return .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        session?.isDropTargeted = false
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let session else { return false }
+        session.isDropTargeted = false
+        let accepted = ShelfService.shared.acceptDrop(sender.draggingPasteboard, into: session)
+        if accepted {
+            controller?.scheduleRetractAfterDropIfNeeded()
+        }
+        return accepted
+    }
+}
+
+// MARK: - AppKit Stack Outbound Drag Source
+
+private struct ShelfStackDragSourceOverlay: NSViewRepresentable {
+    let session: ShelfSession
+    let onOpenDetail: () -> Void
+
+    func makeNSView(context: Context) -> ShelfStackDragNSView {
+        let view = ShelfStackDragNSView()
+        view.session = session
+        view.onOpenDetail = onOpenDetail
+        return view
+    }
+
+    func updateNSView(_ nsView: ShelfStackDragNSView, context: Context) {
+        nsView.session = session
+        nsView.onOpenDetail = onOpenDetail
+    }
+}
+
+private final class ShelfStackDragNSView: NSView, NSDraggingSource {
+    weak var session: ShelfSession?
+    var onOpenDetail: (() -> Void)?
+
+    private var mouseDownPoint: NSPoint?
+    private var didDrag = false
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        mouseDownPoint = convert(event.locationInWindow, from: nil)
+        didDrag = false
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if !didDrag {
+            onOpenDetail?()
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard !didDrag, let start = mouseDownPoint, let session, !session.items.isEmpty else { return }
+        let current = convert(event.locationInWindow, from: nil)
+        guard hypot(current.x - start.x, current.y - start.y) > 4 else { return }
+        didDrag = true
+
+        let items = session.sortedItems
+        let draggingItems = ShelfService.shared.makeNSDraggingItems(for: items, anchorPoint: current)
+        guard !draggingItems.isEmpty else { return }
+        ShelfService.shared.beginOutboundDrag(session: session, items: items)
+        beginDraggingSession(with: draggingItems, event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        if UserDefaults.standard.bool(forKey: DefaultsKey.shelfAlwaysCopyOnDrag) {
+            return .copy
+        }
+        return context == .outsideApplication ? [.copy, .move] : [.copy, .move]
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        ShelfService.shared.finishOutboundDrag(operation: operation)
     }
 }

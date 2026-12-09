@@ -2,6 +2,7 @@
 // Copyright (c) 2026 ClankerFarm
 
 import AppKit
+import SwiftUI
 
 /// Opens the system share sheet for shelf files, from the tile menu and from
 /// the panel's own button. It holds the picker while the sheet is up, brings
@@ -51,5 +52,34 @@ final class ShelfSharePresenter: NSObject, NSSharingServicePickerDelegate {
         self.picker = picker
         completion = nil
         return picker
+    }
+}
+
+/// Hosts the invisible view the system share sheet is anchored to. SwiftUI
+/// creates and owns that view, so the button reaches whichever one is on
+/// screen right now through the box below.
+struct ShelfSharePickerAnchor: NSViewRepresentable {
+    final class Anchor {
+        fileprivate weak var view: NSView?
+        var origin: ShelfActionOrigin? { ShelfActionOrigin(view) }
+        private let presenter = ShelfSharePresenter()
+
+        @discardableResult
+        func present(_ urls: [URL], completion: ((Bool) -> Void)? = nil) -> Bool {
+            guard let view else { return false }
+            return presenter.present(for: urls, from: view, completion: completion)
+        }
+    }
+
+    let anchor: Anchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        anchor.view = nsView
     }
 }

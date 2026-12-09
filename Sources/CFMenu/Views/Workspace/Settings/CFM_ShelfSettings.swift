@@ -6,49 +6,80 @@ import SwiftUI
 struct ShelfSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var shelf = ShelfService.shared
+
     @AppStorage(DefaultsKey.shelfEnabled) private var enabled = false
+    @AppStorage(DefaultsKey.notchShelf) private var opensInIsland = true
+
+    // Activation
     @AppStorage(DefaultsKey.shelfShortcutEnabled) private var shortcutEnabled = true
     @AppStorage(DefaultsKey.shelfShortcutAddsFinderSelection) private var shortcutAddsFinderSelection = false
-    @AppStorage(DefaultsKey.shelfShakeToOpen) private var shake = true
-    @AppStorage(DefaultsKey.shelfShiftToOpen) private var shiftToOpen = false
-    @AppStorage(DefaultsKey.shelfDropZoneEnabled) private var dropZone = true
-    @AppStorage(DefaultsKey.shelfDockPlacement) private var dockPlacement = ShelfDockPlacement.menuBar.rawValue
-    @AppStorage(DefaultsKey.notchEnabled) private var islandEnabled = false
-    @AppStorage(DefaultsKey.shelfEdgeDragEnabled) private var edgeDrag = false
-    @AppStorage(DefaultsKey.shelfCloseAfterDrop) private var closeAfterDrop = false
+    @AppStorage(DefaultsKey.shelfShakeToOpen) private var shakeEnabled = true
+    @AppStorage(DefaultsKey.shelfShakeSensitivity) private var shakeSensitivity = ShelfShakeSensitivity.normal.rawValue
+    @AppStorage(DefaultsKey.shelfModifierTriggerEnabled) private var modifierEnabled = false
+    @AppStorage(DefaultsKey.shelfModifierTriggerKey) private var modifierKey = ShelfModifierTrigger.command.rawValue
+    @AppStorage(DefaultsKey.shelfNotchDropEnabled) private var notchDropEnabled = false
+    @AppStorage(DefaultsKey.shelfNotchDropHighlight) private var notchDropHighlight = ShelfNotchHighlightMode.hover.rawValue
+    @AppStorage(DefaultsKey.shelfDefaultLocation) private var defaultLocation = ShelfDefaultLocation.cursor.rawValue
+
+    // Interaction
+    @AppStorage(DefaultsKey.shelfOutboundDragBehavior) private var outboundBehavior = ShelfOutboundDragBehavior.automatic.rawValue
+    @AppStorage(DefaultsKey.shelfAlwaysCopyOnDrag) private var alwaysCopyOnDrag = false
     @AppStorage(DefaultsKey.shelfRemoveAfterDrop) private var removeAfterDrop = true
-    @AppStorage(DefaultsKey.shelfClearOnClose) private var clearOnClose = false
-    @AppStorage(DefaultsKey.notchShelf) private var opensInIsland = true
+    @AppStorage(DefaultsKey.shelfRetractAfterFirstDrop) private var retractAfterFirstDrop = false
+    @AppStorage(DefaultsKey.shelfSnapWindows) private var snapWindows = true
+    @AppStorage(DefaultsKey.shelfDoubleClickAction) private var doubleClickAction = ShelfDoubleClickAction.quickLook.rawValue
+    @AppStorage(DefaultsKey.shelfDoubleClickEdgeAction) private var doubleClickEdgeAction = ShelfDoubleClickEdgeAction.dock.rawValue
+    @AppStorage(DefaultsKey.shelfDefaultSortMode) private var defaultSortMode = ShelfSortMode.dateAdded.rawValue
+    @AppStorage(DefaultsKey.shelfInboundBehavior) private var inboundBehavior = ShelfInboundBehavior.visibleShelf.rawValue
+    @AppStorage(DefaultsKey.shelfColorLabelsEnabled) private var colorLabelsEnabled = true
+    @AppStorage(DefaultsKey.shelfKeepInOwnSpace) private var keepInOwnSpace = false
+    @AppStorage(DefaultsKey.shelfConvertTextToPlainText) private var convertTextToPlainText = false
+    @AppStorage(DefaultsKey.shelfAutoCloseDetailView) private var autoCloseDetailView = true
+    @AppStorage(DefaultsKey.shelfTakesFocusWhenShown) private var takesFocusWhenShown = false
+
+    // Instant Actions
+    @AppStorage(DefaultsKey.shelfInstantActionsEnabled) private var instantActionsEnabled = true
+    @AppStorage(DefaultsKey.shelfInstantActionCloseAfterSuccess) private var closeAfterInstantAction = true
+
+    @State private var selectedInstantIDs: Set<String> = []
     @State private var showingAppPicker = false
     @State private var islandShowsFiles = NotchSupport.showsFiles()
+    @State private var tempSizeText = "…"
+    @State private var outputSizeText = "…"
 
     var body: some View {
         Form {
             Section {
                 Toggle(l10n.s.shelfEnable, isOn: $enabled)
                     .onChange(of: enabled) { _, _ in
-                        ShelfService.shared.syncWithPreferences()
+                        shelf.syncWithPreferences()
                     }
-                Text(l10n.s.shelfEnableCaption)
+                Text("Floating shelves let you collect, organize, process, and share files with drag and drop.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                // Adding the Finder selection asks to control Finder, so the
-                // promise only holds while that option is off.
                 if !(shortcutEnabled && shortcutAddsFinderSelection) {
                     Label(l10n.s.shelfNoPermission, systemImage: "checkmark.shield")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-            }
 
-            Section(l10n.s.shelfHowTitle) {
-                bullet("1", l10n.s.shelfStep1)
-                bullet("2", l10n.s.shelfStep2)
-                bullet("3", l10n.s.shelfStep3)
+                if enabled {
+                    HStack(spacing: 8) {
+                        Button("New Shelf") { shelf.createShelf() }
+                        Button("From Clipboard") { shelf.createShelfFromClipboard() }
+                        Button("Restore Last") { shelf.restoreLastClosedShelf() }
+                            .disabled(shelf.recentShelves.isEmpty)
+                        Spacer()
+                        Button("Dock All") { shelf.dockAllShelves() }
+                            .disabled(shelf.sessions.isEmpty)
+                        Button("Close All") { shelf.closeAllShelves() }
+                            .disabled(shelf.sessions.isEmpty)
+                    }
+                    .controlSize(.small)
+                }
             }
 
             if enabled {
-                // Mirrors the island page's Files choice, which only matters while the island shows Files.
                 if islandShowsFiles {
                     Section {
                         Picker(FeatureStrings.notchEditor(l10n.language).destinations, selection: $opensInIsland) {
@@ -59,150 +90,18 @@ struct ShelfSettings: View {
                     }
                 }
 
-                Section {
-                    Toggle(l10n.s.shelfShortcutToggle, isOn: $shortcutEnabled)
-                        .onChange(of: shortcutEnabled) { _, _ in
-                            ShelfService.shared.syncHotkey()
-                        }
-                    ShortcutPreferenceRow(role: .shelf, isEnabled: shortcutEnabled) {
-                        ShelfService.shared.syncHotkey()
-                    }
-                    if shortcutEnabled, shelf.hotkeyRegistrationFailed {
-                        Text(l10n.s.shortcutUnavailable)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
-                    if shortcutEnabled {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Toggle(l10n.s.shelfShortcutFinderSelection, isOn: $shortcutAddsFinderSelection)
-                            Text(l10n.s.shelfShortcutFinderSelectionCaption)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if shortcutAddsFinderSelection {
-                                Text(l10n.s.cutPasteAutomationNote)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfShakeToggle, isOn: $shake)
-                            .onChange(of: shake) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(l10n.s.shelfShakeCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfShiftToggle, isOn: $shiftToOpen)
-                            .onChange(of: shiftToOpen) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(l10n.s.shelfShiftCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfDropZoneToggle, isOn: $dropZone)
-                            .onChange(of: dropZone) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(dockPlacement == ShelfDockPlacement.topCenter.rawValue && !islandOn
-                             ? l10n.s.shelfDropZoneCaptionTopCenter : l10n.s.shelfDropZoneCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if dropZone {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Picker(l10n.s.shelfDockPlacement, selection: $dockPlacement) {
-                                Text(l10n.s.shelfDockMenuBar).tag(ShelfDockPlacement.menuBar.rawValue)
-                                Text(l10n.s.shelfDockTopCenter).tag(ShelfDockPlacement.topCenter.rawValue)
-                            }
-                            .disabled(islandOn)
-                            .onChange(of: dockPlacement) { _, _ in
-                                ShelfService.shared.syncDockedShelf()
-                            }
-                            if islandOn {
-                                Text(l10n.s.shelfDockIslandNote)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfEdgeToggle, isOn: $edgeDrag)
-                            .onChange(of: edgeDrag) { _, _ in
-                                ShelfService.shared.syncDragMonitor()
-                            }
-                        Text(l10n.s.shelfEdgeCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button {
-                        ShelfService.shared.summon()
-                    } label: {
-                        Label(l10n.s.shelfOpenNow, systemImage: "tray.and.arrow.down")
-                    }
-                }
-
-                Section(l10n.s.shelfBehaviorTitle) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfCloseAfterDrop, isOn: $closeAfterDrop)
-                        Text(l10n.s.shelfCloseAfterDropCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfRemoveAfterDrop, isOn: $removeAfterDrop)
-                        Text(l10n.s.shelfRemoveAfterDropCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Toggle(l10n.s.shelfClearOnClose, isOn: $clearOnClose)
-                        Text(l10n.s.shelfClearOnCloseCaption)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section(l10n.s.shelfExclusionsTitle) {
-                    if sortedExclusions.isEmpty {
-                        Text(l10n.s.shelfExclusionsEmpty)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(sortedExclusions, id: \.self) { bundleID in
-                            HStack(spacing: 9) {
-                                Image(nsImage: InstalledApps.icon(for: bundleID))
-                                    .resizable()
-                                    .frame(width: 20, height: 20)
-                                Text(InstalledApps.name(for: bundleID))
-                                Spacer()
-                                Button {
-                                    shelf.removeAutomaticExclusion(bundleID)
-                                } label: {
-                                    Image(systemName: "minus.circle.fill")
-                                        .foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    Button {
-                        showingAppPicker = true
-                    } label: {
-                        Label(l10n.s.autoQuitAddApp, systemImage: "plus")
-                    }
-                    Text(l10n.s.shelfExclusionsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                activationSection
+                interactionSection
+                instantActionsSection
+                exclusionsSection
+                storageSection
             }
         }
         .formStyle(.grouped)
-        // The island can be switched on or its modules changed elsewhere while this page is open.
+        .onAppear {
+            loadInstantActionIDs()
+            refreshStorageSizes()
+        }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)) { _ in
             islandShowsFiles = NotchSupport.showsFiles()
@@ -212,9 +111,206 @@ struct ShelfSettings: View {
         }
     }
 
-    private var islandOn: Bool {
-        islandEnabled && NotchSupport.isEnabled()
+    // MARK: - Sections
+
+    private var activationSection: some View {
+        Section("Shelf Activation") {
+            Toggle(l10n.s.shelfShortcutToggle, isOn: $shortcutEnabled)
+                .onChange(of: shortcutEnabled) { _, _ in shelf.syncHotkey() }
+            ShortcutPreferenceRow(role: .shelf, isEnabled: shortcutEnabled) {
+                shelf.syncHotkey()
+            }
+            if shortcutEnabled, shelf.hotkeyRegistrationFailed {
+                Text(l10n.s.shortcutUnavailable)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+            if shortcutEnabled {
+                Toggle(l10n.s.shelfShortcutFinderSelection, isOn: $shortcutAddsFinderSelection)
+            }
+
+            Toggle("Activate with shake gesture", isOn: $shakeEnabled)
+                .onChange(of: shakeEnabled) { _, _ in shelf.syncDragMonitor() }
+            if shakeEnabled {
+                Picker("Shake sensitivity", selection: $shakeSensitivity) {
+                    ForEach(ShelfShakeSensitivity.allCases) { item in
+                        Text(item.title).tag(item.rawValue)
+                    }
+                }
+            }
+
+            Toggle("Activate with modifier key", isOn: $modifierEnabled)
+                .onChange(of: modifierEnabled) { _, _ in shelf.syncDragMonitor() }
+            if modifierEnabled {
+                Picker("Modifier key", selection: $modifierKey) {
+                    ForEach(ShelfModifierTrigger.allCases) { item in
+                        Text(item.title).tag(item.rawValue)
+                    }
+                }
+            }
+
+            Toggle("Drop to notch", isOn: $notchDropEnabled)
+                .onChange(of: notchDropEnabled) { _, _ in shelf.syncDragMonitor() }
+            if notchDropEnabled {
+                Picker("Notch highlight", selection: $notchDropHighlight) {
+                    ForEach(ShelfNotchHighlightMode.allCases) { item in
+                        Text(item.title).tag(item.rawValue)
+                    }
+                }
+            }
+
+            Picker("Default shelf location", selection: $defaultLocation) {
+                ForEach(ShelfDefaultLocation.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+        }
     }
+
+    private var interactionSection: some View {
+        Section("Shelf Interaction") {
+            Picker("Close on drag out", selection: $outboundBehavior) {
+                ForEach(ShelfOutboundDragBehavior.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+            Toggle("Remove items when dragged out", isOn: $removeAfterDrop)
+            Toggle("Always copy items when dragging out", isOn: $alwaysCopyOnDrag)
+            Toggle("Retract after first drop", isOn: $retractAfterFirstDrop)
+            Toggle("Snap into place", isOn: $snapWindows)
+
+            Picker("Double-click files", selection: $doubleClickAction) {
+                ForEach(ShelfDoubleClickAction.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+            Picker("Double-click shelf edge", selection: $doubleClickEdgeAction) {
+                ForEach(ShelfDoubleClickEdgeAction.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+            Picker("Default sort order", selection: $defaultSortMode) {
+                ForEach(ShelfSortMode.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+            Picker("Adding files behavior", selection: $inboundBehavior) {
+                ForEach(ShelfInboundBehavior.allCases) { item in
+                    Text(item.title).tag(item.rawValue)
+                }
+            }
+
+            Toggle("Use color to distinguish shelves", isOn: $colorLabelsEnabled)
+            Toggle("Restrict to current Space", isOn: $keepInOwnSpace)
+            Toggle("Convert text to plain text", isOn: $convertTextToPlainText)
+            Toggle("Close detail view when clicking outside", isOn: $autoCloseDetailView)
+            Toggle("Shelf takes focus when shown", isOn: $takesFocusWhenShown)
+        }
+    }
+
+    private var instantActionsSection: some View {
+        Section("Instant Actions") {
+            Toggle("Enable Instant Actions", isOn: $instantActionsEnabled)
+            if instantActionsEnabled {
+                Picker("After a successful action", selection: $closeAfterInstantAction) {
+                    Text("Close shelf").tag(true)
+                    Text("Keep shelf open").tag(false)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Shown during drag:")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 6)], alignment: .leading, spacing: 6) {
+                        ForEach(ShelfActionID.instantActionCandidates) { action in
+                            Toggle(action.title, isOn: Binding(
+                                get: { selectedInstantIDs.contains(action.rawValue) },
+                                set: { isOn in
+                                    if isOn {
+                                        selectedInstantIDs.insert(action.rawValue)
+                                    } else {
+                                        selectedInstantIDs.remove(action.rawValue)
+                                    }
+                                    saveInstantActionIDs()
+                                }
+                            ))
+                            .toggleStyle(.checkbox)
+                            .font(.callout)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var exclusionsSection: some View {
+        Section(l10n.s.shelfExclusionsTitle) {
+            if sortedExclusions.isEmpty {
+                Text(l10n.s.shelfExclusionsEmpty)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(sortedExclusions, id: \.self) { bundleID in
+                    HStack(spacing: 9) {
+                        Image(nsImage: InstalledApps.icon(for: bundleID))
+                            .resizable()
+                            .frame(width: 20, height: 20)
+                        Text(InstalledApps.name(for: bundleID))
+                        Spacer()
+                        Button {
+                            shelf.removeAutomaticExclusion(bundleID)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Button {
+                showingAppPicker = true
+            } label: {
+                Label(l10n.s.autoQuitAddApp, systemImage: "plus")
+            }
+            Text(l10n.s.shelfExclusionsCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var storageSection: some View {
+        Section("Application Data") {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Temporary Folder")
+                    Text(tempSizeText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Reveal") { shelf.revealTemporaryData() }
+                Button("Clear") {
+                    shelf.clearTemporaryData()
+                    refreshStorageSizes()
+                }
+            }
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Actions Output Folder")
+                    Text(outputSizeText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Reveal") { shelf.revealActionsOutput() }
+                Button("Clear") {
+                    shelf.clearActionsOutput()
+                    refreshStorageSizes()
+                }
+            }
+        }
+    }
+
+    // MARK: - Helpers
 
     private var sortedExclusions: [String] {
         shelf.automaticExclusions.sorted {
@@ -236,16 +332,31 @@ struct ShelfSettings: View {
         }
     }
 
-    private func bullet(_ number: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(number)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(Color.accentColor))
-            Text(text)
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
+    private func loadInstantActionIDs() {
+        let raw = UserDefaults.standard.stringArray(forKey: DefaultsKey.shelfInstantActionIDs)
+            ?? ["airdrop", "compress", "copy", "mail", "messages"]
+        selectedInstantIDs = Set(raw)
+    }
+
+    private func saveInstantActionIDs() {
+        let ordered = ShelfActionID.instantActionCandidates
+            .map(\.rawValue)
+            .filter { selectedInstantIDs.contains($0) }
+        UserDefaults.standard.set(ordered, forKey: DefaultsKey.shelfInstantActionIDs)
+    }
+
+    private func refreshStorageSizes() {
+        DispatchQueue.global(qos: .utility).async {
+            let tempBytes = ShelfService.shared.temporaryDataSize()
+            let outBytes = ShelfService.shared.actionsOutputSize()
+            let fmt = ByteCountFormatter()
+            fmt.countStyle = .file
+            let t = fmt.string(fromByteCount: tempBytes)
+            let o = fmt.string(fromByteCount: outBytes)
+            DispatchQueue.main.async {
+                tempSizeText = t
+                outputSizeText = o
+            }
         }
     }
 }

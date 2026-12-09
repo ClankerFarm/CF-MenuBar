@@ -229,6 +229,30 @@ enum DefaultsKey {
     static let shelfClearOnClose = "shelfClearOnClose"
     static let shelfShortcutAddsFinderSelection = "shelfShortcutAddsFinderSelection"
     static let shelfAutomaticExclusions = "shelfAutomaticExclusions" // [bundle id] blocks automatic opening only
+    static let shelfShakeSensitivity = "shelfShakeSensitivity"
+    static let shelfModifierTriggerEnabled = "shelfModifierTriggerEnabled"
+    static let shelfModifierTriggerKey = "shelfModifierTriggerKey"
+    static let shelfNotchDropEnabled = "shelfNotchDropEnabled"
+    static let shelfNotchDropHighlight = "shelfNotchDropHighlight"
+    static let shelfDefaultLocation = "shelfDefaultLocation"
+    static let shelfOutboundDragBehavior = "shelfOutboundDragBehavior"
+    static let shelfAlwaysCopyOnDrag = "shelfAlwaysCopyOnDrag"
+    static let shelfRetractAfterFirstDrop = "shelfRetractAfterFirstDrop"
+    static let shelfSnapWindows = "shelfSnapWindows"
+    static let shelfDoubleClickAction = "shelfDoubleClickAction"
+    static let shelfDoubleClickEdgeAction = "shelfDoubleClickEdgeAction"
+    static let shelfDefaultSortMode = "shelfDefaultSortMode"
+    static let shelfInboundBehavior = "shelfInboundBehavior"
+    static let shelfColorLabelsEnabled = "shelfColorLabelsEnabled"
+    static let shelfKeepInOwnSpace = "shelfKeepInOwnSpace"
+    static let shelfConvertTextToPlainText = "shelfConvertTextToPlainText"
+    static let shelfAutoCloseDetailView = "shelfAutoCloseDetailView"
+    static let shelfTakesFocusWhenShown = "shelfTakesFocusWhenShown"
+    static let shelfInstantActionsEnabled = "shelfInstantActionsEnabled"
+    static let shelfInstantActionCloseAfterSuccess = "shelfInstantActionCloseAfterSuccess"
+    static let shelfInstantActionIDs = "shelfInstantActionIDs"
+    static let shelfRecentShelves = "shelfRecentShelves"
+    static let shelfRecentActionIDs = "shelfRecentActionIDs"
     static let extraBrightnessEnabled = "extraBrightnessEnabled"
     static let extraBrightnessLevel = "extraBrightnessLevel"   // Int percent 0-100
     static let brightnessControlEnabled = "brightnessControlEnabled" // sliders for every display
@@ -1431,6 +1455,28 @@ enum Defaults {
         DefaultsKey.shelfClearOnClose: false,
         DefaultsKey.shelfShortcutAddsFinderSelection: false,
         DefaultsKey.shelfAutomaticExclusions: [String](),
+        DefaultsKey.shelfShakeSensitivity: "normal",
+        DefaultsKey.shelfModifierTriggerEnabled: false,
+        DefaultsKey.shelfModifierTriggerKey: "command",
+        DefaultsKey.shelfNotchDropEnabled: false,
+        DefaultsKey.shelfNotchDropHighlight: "hover",
+        DefaultsKey.shelfDefaultLocation: "cursor",
+        DefaultsKey.shelfOutboundDragBehavior: "automatic",
+        DefaultsKey.shelfAlwaysCopyOnDrag: false,
+        DefaultsKey.shelfRetractAfterFirstDrop: false,
+        DefaultsKey.shelfSnapWindows: true,
+        DefaultsKey.shelfDoubleClickAction: "quickLook",
+        DefaultsKey.shelfDoubleClickEdgeAction: "dock",
+        DefaultsKey.shelfDefaultSortMode: "dateAdded",
+        DefaultsKey.shelfInboundBehavior: "visibleShelf",
+        DefaultsKey.shelfColorLabelsEnabled: true,
+        DefaultsKey.shelfKeepInOwnSpace: false,
+        DefaultsKey.shelfConvertTextToPlainText: false,
+        DefaultsKey.shelfAutoCloseDetailView: true,
+        DefaultsKey.shelfTakesFocusWhenShown: false,
+        DefaultsKey.shelfInstantActionsEnabled: true,
+        DefaultsKey.shelfInstantActionCloseAfterSuccess: true,
+        DefaultsKey.shelfInstantActionIDs: ["airdrop", "compress", "copy", "mail", "messages"],
         DefaultsKey.extraBrightnessEnabled: false,
         DefaultsKey.extraBrightnessLevel: 100,
         DefaultsKey.brightnessControlEnabled: false,
