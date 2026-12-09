@@ -1,0 +1,24 @@
+# CF-Menu
+
+A macOS menu bar utility built by ClankerFarm for macOS 14+ (Apple Silicon).
+
+## Features
+
+- System monitor (CPU, memory, disk, network, speed test, sensors, fan control)
+- Audio mixer, AirPlay routing, and Dynamic Island / notch media controls with lyrics lookup
+- Window management, switcher, shelf, command bar, radial menu, and Finder helpers
+- Local screenshot & screen recording capture/editor, clipboard history, snippets, keep-awake, Homebrew manager, and cleaner/uninstaller
+
+## Building & Packaging
+
+```bash
+# Run checks and build CF-Menu.app
+./ci.sh
+
+# Package dist/CF-Menu-<version>.dmg
+./Tools/make-dmg.sh
+```
+
+## License
+
+Licensed under the [PolyForm Strict License 1.0.0](LICENSE.md). Third-party notices for vendored MIT components are preserved in `Resources/FinderNewFileTemplates/LICENSE-MenuWish.txt` and `Sources/CFMenuGIFCodec/vendor/cgif/LICENSE`.
