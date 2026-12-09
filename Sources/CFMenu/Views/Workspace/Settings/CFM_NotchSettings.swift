@@ -133,7 +133,7 @@ struct NotchSettings: View {
          String(cameraEnabled), String(accessoriesEnabled), String(outlineEnabled), String(hideMenuBarGap),
          String(customWidth), String(customHeight), String(cameraFitWidth), String(cameraFitHeight),
          String(capsuleFitWidth), String(capsuleFitHeight), String(capsuleFitDrop), String(hapticFeedback),
-         String(shelfWindow), String(dragReveal), String(captureControls), String(quickPanel), String(appPanel),
+         String(shelfWindow), String(fileDropEnabled), String(shelfNotchDropEnabled), String(dragReveal), String(captureControls), String(quickPanel), String(appPanel),
          String(hoverExpand), String(hideUntilHover), String(hiddenShowsActivity), String(hideInFullscreen),
          String(hoverInFullscreen), String(coversMenus),
          display, silhouette, String(hover), String(closeOnPointerExit), hidden, order, String(volume), String(inputSource),
@@ -527,14 +527,15 @@ struct NotchSettings: View {
             }
         case .files:
             destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable)
-            if shelfWindow, fileDropEnabled, !shelfNotchDropEnabled {
-                switchRow("hand.draw", text.dragReveal, isOn: $dragReveal)
-            }
             switchRow("tray.and.arrow.down", "Drop files onto Dynamic Island",
                       caption: shelfNotchDropEnabled ? "Shelf’s Drop to notch is enabled." : nil,
                       isOn: Binding(get: { fileDropEnabled && !shelfNotchDropEnabled },
                                     set: { fileDropEnabled = $0 }))
                 .disabled(shelfNotchDropEnabled || !AppFeature.shelf.isAvailable)
+            if shelfWindow, fileDropEnabled, !shelfNotchDropEnabled {
+                switchRow("hand.draw", text.dragReveal, isOn: $dragReveal)
+                    .padding(.leading, settingsRowTextInset)
+            }
             if fileDropEnabled && !shelfNotchDropEnabled && AppFeature.mediaTools.isAvailable {
                 Text(FeatureStrings.notchFiles(l10n.language).optimizeDropHint)
                     .font(.caption).foregroundStyle(.secondary)

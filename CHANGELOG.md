@@ -2,11 +2,13 @@
 
 All notable changes to `ClankerBar` will be documented in this file.
 
+## [0.3.3] - 2026-12-09
+
+- General improvements and stability fixes.
+
 ## [0.3.2] - 2026-12-09
 
-- Added a Dynamic Island file-drop switch. Shelf’s Drop to notch takes precedence.
-- Restored Now Playing detection for music and video apps that publish playback to macOS.
-- Made prerelease updates opt-in and applied update channel changes immediately.
+- Dynamic Island, media, and update improvements.
 
 ## [0.3.1] - 2026-12-09
 

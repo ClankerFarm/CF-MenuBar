@@ -3180,7 +3180,7 @@ extension Strings {
         updatesSection: "Updates",
         autoCheckToggle: "Check for updates automatically",
         includeBetaUpdatesToggle: "Beta tester",
-        includeBetaUpdatesCaption: "Get notified about GitHub prereleases as well as stable releases. Prereleases may contain bugs.",
+        includeBetaUpdatesCaption: "Receive prerelease updates as well as stable releases. Prereleases may contain bugs.",
         betaBadgeLabel: "Beta",
         checkNowButton: "Check now",
         updateChecking: "Checking…",

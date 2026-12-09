@@ -1282,7 +1282,8 @@ final class NotchService: ObservableObject {
             + NotchSupport.idleContent().rawValue + String(NotchSupport.watchesMusicActivity())
             + String(NotchKeepAwakeSupport.showsActivity())
             + modules.map(\.rawValue).joined()
-            + String(NotchSupport.routesShelf()) + String(NotchSupport.revealsShelfDrag())
+            + String(NotchSupport.routesShelf()) + String(NotchSupport.allowsFileDrop())
+            + String(NotchSupport.revealsShelfDrag())
             + String(NotchSupport.routesCaptureControls())
             + String(NotchMascotSupport.isEnabled())
         if signature != settingsSignature {

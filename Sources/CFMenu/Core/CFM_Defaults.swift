@@ -2147,6 +2147,7 @@ enum Defaults {
         migrateNotchWatchAvailability(in: defaults)
         defaults.register(defaults: registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
+        migrateNotchFileDropForShelf(in: defaults)
         installCompanionForBetaCommandBar(in: defaults)
         migrateLegacyMenuBarTemperatureMetric(in: defaults)
         migrateLegacySwitcherWindowShortcut(in: defaults)
@@ -2360,6 +2361,13 @@ enum Defaults {
         defaults.set(true, forKey: DefaultsKey.notchMascotBetaInstalled)
         defaults.set(true, forKey: AppFeature.notchMascot.availabilityKey)
         defaults.set(true, forKey: DefaultsKey.notchMascotEnabled)
+    }
+
+    static func migrateNotchFileDropForShelf(in defaults: UserDefaults) {
+        if defaults.bool(forKey: DefaultsKey.shelfNotchDropEnabled),
+           defaults.bool(forKey: DefaultsKey.notchFileDropEnabled) {
+            defaults.set(false, forKey: DefaultsKey.notchFileDropEnabled)
+        }
     }
 
     /// The downloads cleanup for a messaging app used to sit in Cleaner for
