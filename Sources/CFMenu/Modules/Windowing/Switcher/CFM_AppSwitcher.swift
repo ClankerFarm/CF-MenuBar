@@ -463,7 +463,7 @@ final class AppSwitcher: ObservableObject {
             let thread = Thread { [weak self] in
                 self?.runEventTap()
             }
-            thread.name = "CF-Menu Switcher"
+            thread.name = "ClankerBar Switcher"
             thread.qualityOfService = .userInteractive
             tapThread = thread
             return thread

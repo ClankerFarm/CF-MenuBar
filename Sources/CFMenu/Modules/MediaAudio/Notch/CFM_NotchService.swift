@@ -287,24 +287,9 @@ final class NotchService: ObservableObject {
     private var settingsSignature = ""
     private var gesture = NotchGestureSupport()
     private var sectionScroll = NotchSectionScroll()
-    private var volumeBaseline: Double?
-    private var muteBaseline: Bool?
-    private var volumeDeviceUID: String?
-    private struct NativeVolumeKey {
-        let key: PreciseVolumeMediaKey
-        let volume: Double
-        let muted: Bool?
-        let lifetime: UUID
-        let generation: Int
-        let expiresAt: TimeInterval
-    }
-    private var pendingNativeVolumeKey: NativeVolumeKey?
     /// System uptime until which a level change counts as the island's own,
-    /// for the output volume and the keyboard light each.
+    /// for the keyboard light.
     private var ownLevelAdjustmentUntil: [NotchEvent: TimeInterval] = [:]
-    /// When the output last moved its own level, so the rest of that ramp
-    /// stays quiet with it.
-    private var lastVolumeRide: TimeInterval = -.infinity
     /// The source the layout notice last read, so a repeated announcement of
     /// the same source, and the one the system posts at launch, say nothing.
     private var inputSourceID: String?
@@ -1030,7 +1015,7 @@ final class NotchService: ObservableObject {
     }
     /// A detail's title, the app panel's, or the island's own with no sections.
     var detailTitle: String {
-        if showingAppPanel { return "CF-Menu" }
+        if showingAppPanel { return "ClankerBar" }
         let language = L10n.shared.language
         guard let metric = selectedMetric else { return FeatureStrings.notch(language).title }
         return metric.title(L10n.shared.s)
@@ -1327,7 +1312,6 @@ final class NotchService: ObservableObject {
         // the island's size publishes nothing else: hiding a control left the
         // open island, and the preview in Settings, as they were.
         objectWillChange.send()
-        if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
     }
 
@@ -1387,7 +1371,6 @@ final class NotchService: ObservableObject {
         observers.forEach { $0.0.removeObserver($0.1) }
         observers.removeAll()
         session = NotchSessionState()
-        if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
         if AppFeature.shelf.isAvailable { ShelfService.shared.syncWithPreferences() }
         fallback?()
@@ -1651,7 +1634,7 @@ final class NotchService: ObservableObject {
     func toggle() { expanded ? collapse() : open() }
 
     /// The island stays on screen, so only a manual resign takes its keyboard.
-    /// While CF-Menu stays the active app (its Settings window is open, for
+    /// While ClankerBar stays the active app (its Settings window is open, for
     /// example), that clears just the panel's own flag: AppKit keeps the island
     /// as its key window, typing still lands there, and a later makeKey()
     /// changes nothing, so a reopened Scratchpad gets no caret. The keyboard
@@ -2076,18 +2059,16 @@ final class NotchService: ObservableObject {
         case .control(let item):
             switch item {
             case .keepAwake: KeepAwakeManager.shared.toggle()
-            case .microphone: MicMuteService.shared.toggle()
             case .screenshot: perform { ScreenshotService.shared.capture() }
             case .recording: perform { ScreenRecorderService.shared.toggle() }
             case .speedTest: showMetric(.network)
             case .panel: openAppPanel()
-            case .mixer: select(.mixer)
             case .music: select(.music)
             case .timer: select(.timer)
             case .calendar: select(.calendar)
             case .commandBar: perform { CommandBarService.shared.show() }
             case .scratchpad: openScratchpad()
-            case .volume, .brightness, .keyboardLight: select(.controls)
+            case .brightness, .keyboardLight: select(.controls)
             }
         }
     }
@@ -2562,7 +2543,7 @@ final class NotchService: ObservableObject {
         open(selectedNotice.event == .download ? .downloads : selectedNotice.event == .timer ? .timer
              : selectedNotice.event == .accessory ? .system : selectedNotice.event == .systemNotification ? .notifications
              : selectedNotice.event == .clipboard ? .clipboard : selectedNotice.event == .agents ? .agents
-             : selectedNotice.event == .track ? .music : selectedNotice.event == .microphone ? .mixer
+             : selectedNotice.event == .track ? .music
              : selectedNotice.event == .watch ? .watch : .controls)
         // The notice grows into the page it led to, and stays gone after it closes.
         if expanded, (notice ?? departingNotice)?.clickTarget == selectedNotice.clickTarget { dismissNotice() }
@@ -2631,27 +2612,6 @@ final class NotchService: ObservableObject {
                                 title: FeatureStrings.brightness(L10n.shared.language).keyboardLight,
                                 detail: "\(BrightnessSupport.wholePercent(level))%",
                                 symbol: "keyboard", level: level))
-    }
-
-    /// The microphone switch reports here the way the volume does: its mark
-    /// on one side of the camera, what happened on the other. False leaves
-    /// the confirmation to its own panel.
-    @discardableResult
-    func showMicrophone(muted: Bool) -> Bool {
-        // Only the closed island draws this notice. While it is open or busy
-        // the floating confirmation keeps the job.
-        guard noticeCanPresent else { return false }
-        let text = L10n.shared.s
-        return show(NotchNotice(event: .microphone, title: "",
-                                detail: muted ? text.micMutedHUD : text.micUnmutedHUD,
-                                symbol: muted ? "mic.slash.fill" : "mic.fill", mascot: muted ? .hush : .perk))
-    }
-
-    /// A partial result is confirmed by the floating panel alone, so the
-    /// notice left by the press before it must not contradict the warning.
-    func retractMicrophoneNotice() {
-        guard notice?.event == .microphone else { return }
-        dismissNotice()
     }
 
     /// The close button of a held preview also takes the message out of the
@@ -4088,7 +4048,6 @@ final class NotchService: ObservableObject {
         tearDownPresentation()
         NotchTimerService.shared.suspend()
         // The keys go back to the system while nothing can show them.
-        if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
         fallback?()
     }
@@ -4187,10 +4146,7 @@ final class NotchService: ObservableObject {
             noticeExpanded = false
             collapse()
         }
-        // Space changes do not run a full preference sync. Restore volume
-        // and brightness key routing when the island becomes eligible for
-        // feedback again, and hand the keys back while it is away.
-        if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
+        // Space changes do not run a full preference sync. Restore brightness key routing.
         if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
     }
 
@@ -4394,7 +4350,6 @@ final class NotchService: ObservableObject {
                 clearCapture()
                 tearDownPresentation()
                 // The keys go back to the system while nothing can show them.
-                if AppFeature.mixer.isAvailable { PreciseVolumeRollerService.shared.syncWithPreferences() }
                 if AppFeature.brightness.isAvailable { BrightnessService.shared.syncWithPreferences() }
             }
         }
@@ -4472,11 +4427,7 @@ final class NotchService: ObservableObject {
                 return launcher.handlePanelKey(event, flow: flow)
             }
             if event.type == .keyDown, event.window === self.panel, event.keyCode == 53 {
-                // A level being typed in the mixer cancels on Escape by
-                // itself, and the scratchpad's find bar closes on it; the
-                // next one steps back.
-                if let editor = self.panel?.firstResponder as? NSTextView, editor.isFieldEditor,
-                   (editor.delegate as AnyObject?) is MixerPercentNativeTextField { return event }
+                // The scratchpad's find bar closes on Escape; the next one steps back.
                 if PlainTextEditor.findBarHasKeyboard(in: self.panel) { return event }
                 self.stepBack()
                 return nil
@@ -4798,9 +4749,6 @@ final class NotchService: ObservableObject {
                 .store(in: &subscriptions)
         }
         stopPower()
-        if NotchSupport.routes(.volume) {
-            bindVolumeEvents()
-        }
         if NotchSupport.routes(.inputSource) {
             // The layout labels already refresh on every source change and
             // post when they do, including once at launch; the current source
@@ -4872,139 +4820,12 @@ final class NotchService: ObservableObject {
     }
 
     /// Shows the output's current level. False when there is no level to show.
-    @discardableResult
-    func showCurrentVolume() -> Bool {
-        pendingNativeVolumeKey = nil
-        let mixer = AppVolumeMixer.shared
-        guard let volume = mixer.systemOutputVolume else { return false }
-        return showVolume(volume, muted: mixer.systemOutputMuted)
-    }
-
-    /// The island's own output and keyboard light controls already show the
-    /// level they set. Their changes, and the device's reading or the
-    /// keyboard's write that follows a moment later, leave the open island's
-    /// top row in view instead of covering it with the same level.
     func noteOwnLevelAdjustment(_ event: NotchEvent) {
-        if event == .volume { pendingNativeVolumeKey = nil }
         ownLevelAdjustmentUntil[event] = ProcessInfo.processInfo.systemUptime + 1
     }
 
     private func ownsLevelAdjustment(_ event: NotchEvent) -> Bool {
         expanded && ProcessInfo.processInfo.systemUptime < ownLevelAdjustmentUntil[event, default: 0]
-    }
-
-    private func bindVolumeEvents() {
-        pendingNativeVolumeKey = nil
-        let mixer = AppVolumeMixer.shared
-        volumeDeviceUID = mixer.currentOutputDeviceUID
-        volumeBaseline = mixer.systemOutputVolume
-        muteBaseline = mixer.systemOutputMuted
-        mixer.$systemOutputVolume.combineLatest(mixer.$systemOutputMuted, mixer.$currentOutputDeviceUID)
-            .handleEvents(receiveOutput: { [weak self] _, _, deviceUID in
-                guard let self, deviceUID != self.volumeDeviceUID else { return }
-                self.volumeDeviceUID = deviceUID
-                self.volumeBaseline = nil
-                self.muteBaseline = nil
-                self.pendingNativeVolumeKey = nil
-            })
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak mixer] _ in
-                guard let mixer else { return }
-                // Published fields arrive separately and before assignment. Read
-                // the settled device and controls together on the main queue.
-                self?.volumeChanged(mixer.systemOutputVolume, muted: mixer.systemOutputMuted)
-            }
-            .store(in: &subscriptions)
-    }
-
-    /// A native press has no level to show yet. Allow its next matching
-    /// change to announce even when the hardware reports less than a fine step.
-    func noteNativeVolumeKey(_ key: PreciseVolumeMediaKey) {
-        pendingNativeVolumeKey = nil
-        let mixer = AppVolumeMixer.shared
-        guard key != .play, volumeBaseline != nil, let device = volumeDeviceUID,
-              device == mixer.currentOutputDeviceUID, let volume = mixer.systemOutputVolume, volume.isFinite else { return }
-        pendingNativeVolumeKey = NativeVolumeKey(key: key, volume: volume, muted: mixer.systemOutputMuted,
-                                                lifetime: mixer.currentOutputControlLifetime,
-                                                generation: mixer.currentOutputKeyGeneration,
-                                                expiresAt: ProcessInfo.processInfo.systemUptime + 1)
-    }
-
-    private func confirmsNativeVolumeKey(volume: Double, muted: Bool?) -> Bool {
-        guard let press = pendingNativeVolumeKey else { return false }
-        let mixer = AppVolumeMixer.shared
-        guard mixer.currentOutputControlLifetime == press.lifetime,
-              mixer.currentOutputKeyGeneration == press.generation,
-              ProcessInfo.processInfo.systemUptime < press.expiresAt else {
-            pendingNativeVolumeKey = nil
-            return false
-        }
-        // A publication already queued when the key arrived can repeat the
-        // starting level. It says nothing about the effect of this press.
-        guard volume != press.volume || muted != press.muted else { return false }
-        pendingNativeVolumeKey = nil
-        let before = press.muted == true ? 0 : press.volume
-        let after = muted == true ? 0 : volume
-        switch press.key {
-        case .volumeUp: return after > before
-        case .volumeDown: return after < before
-        case .mute: return muted != nil && press.muted != nil && muted != press.muted
-        case .play: return false
-        }
-    }
-
-    private func volumeChanged(_ volume: Double?, muted: Bool?) {
-        defer { volumeBaseline = volume; muteBaseline = muted }
-        guard volumeDeviceUID != nil, let volume, let baseline = volumeBaseline else {
-            pendingNativeVolumeKey = nil
-            return
-        }
-        let nativeKey = confirmsNativeVolumeKey(volume: volume, muted: muted)
-        guard nativeKey || volume != baseline || (muteBaseline != nil && muted != muteBaseline) else { return }
-        guard nativeKey || !ownsLevelAdjustment(.volume) else { return }
-        // A level the output set on its own carries no news: adaptive volume
-        // rides the level for as long as the room is noisy, and each step
-        // used to reschedule the indicator's dismissal, so it never left the
-        // screen. Those steps move the state quietly, the way an automatic
-        // brightness change raises no notice of its own. Muting always
-        // reports, and so does a key step.
-        let muteChanged = muteBaseline != nil && muted != muteBaseline
-        if !nativeKey && !muteChanged {
-            let origin = NotchSupport.volumeChangeOrigin(
-                from: baseline, to: volume,
-                sinceRide: ProcessInfo.processInfo.systemUptime - lastVolumeRide)
-            guard origin == .announces else {
-                lastVolumeRide = ProcessInfo.processInfo.systemUptime
-                return
-            }
-        }
-        if !nativeKey { lastVolumeRide = -.infinity }
-        showVolume(volume, muted: muted)
-    }
-
-    /// Levels set outside the island, like Command Bar's, report here
-    /// too. The observer skips a level that matches the current one and a new
-    /// output's first reading. False leaves the confirmation to the caller.
-    @discardableResult
-    func showVolume(_ volume: Double, muted: Bool? = nil) -> Bool {
-        guard volume.isFinite else { return false }
-        let value = muted == true ? 0 : min(1, max(0, volume))
-        let mixer = AppVolumeMixer.shared
-        let output = mixer.outputDevices.first { $0.uid == mixer.currentOutputDeviceUID }
-        let symbol: String
-        if let output, output.isHeadphones {
-            symbol = NotchAccessorySupport.symbol(for: .audio, name: output.name)
-        } else {
-            let showsMute = muted == true || (!mixer.outputIsMonitorSpeakers && value == 0)
-            symbol = showsMute ? "speaker.slash.fill" : "speaker.wave.2.fill"
-        }
-        let language = L10n.shared.language
-        let percent = Int((value * 100).rounded())
-        return show(NotchNotice(event: .volume, title: FeatureStrings.notch(language).volume,
-                                detail: "\(percent)%", symbol: symbol,
-                                accessibilityDetail: muted == true
-                                    ? FeatureStrings.brightness(language).mutedVolumeDescription(percent: percent) : nil,
-                                level: value))
     }
 
     /// The Command Bar borrows a Latin layout while it is up and gives it

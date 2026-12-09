@@ -424,11 +424,20 @@ struct PanelUninstallerView: View {
             if !failed.isEmpty {
                 UninstallFailureNote(items: failed, compact: true)
             }
-            Button(l10n.s.uninstallerAnother) {
-                uninstaller.reset()
+            HStack(spacing: 8) {
+                if uninstaller.canUndoLastUninstall {
+                    Button("Undo") {
+                        uninstaller.undoLastUninstall()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                Button(l10n.s.uninstallerAnother) {
+                    uninstaller.reset()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
         }
         .frame(maxWidth: .infinity)
         .panelCard()

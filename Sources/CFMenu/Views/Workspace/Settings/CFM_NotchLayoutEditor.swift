@@ -350,12 +350,7 @@ struct NotchLayoutEditor: View {
     private func levelRow(_ item: NotchControlItem) -> some View {
         HStack(spacing: 6) {
             Image(systemName: item.symbol).font(.system(size: 12, weight: .medium)).frame(width: 18, height: 18)
-            NotchMeter(value: item == .volume ? 0.45 : 0.65, height: 8).frame(height: 24)
-            if item == .volume {
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16, height: 24)
-            }
+            NotchMeter(value: 0.65, height: 8).frame(height: 24)
         }
         .frame(height: 28)
     }

@@ -218,8 +218,8 @@ final class WindowUseTracker {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
         let pid = app.processIdentifier
         // Our own activation during a handoff is `ActivationHandoff`
-        // self-activating on the way out; ranking it would put CF-Menu ahead
-        // of the app the user left. Every other activation of CF-Menu, the
+        // self-activating on the way out; ranking it would put ClankerBar ahead
+        // of the app the user left. Every other activation of ClankerBar, the
         // Dock icon and its own windows included, is a real use and is kept.
         let own = pid == ProcessInfo.processInfo.processIdentifier && ActivationHandoff.isHandingOff
         // The application half is exact and free, so it lands right away; the
@@ -252,7 +252,7 @@ final class WindowUseTracker {
             shouldStopWatcher = false
             pendingStartAfterStop = false
             let thread = Thread { [weak self] in self?.runWatcher() }
-            thread.name = "CF-Menu Window Focus"
+            thread.name = "ClankerBar Window Focus"
             thread.qualityOfService = .userInitiated
             watcherThread = thread
             return thread

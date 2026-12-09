@@ -5,46 +5,44 @@ import AppKit
 import ApplicationServices
 import Combine
 import CoreGraphics
-import QuartzCore
+import Foundation
 
-/// Smooths mouse wheel scrolling using target-buffer interpolation, a 1-frame
-/// peak-smoothing filter, optional refresh-rate normalization, and direct
-/// `postToPid` delivery. Trackpads, Magic Mouse, and momentum gestures pass
-/// through untouched. Requires Accessibility.
 final class SmoothScrollService: ObservableObject {
     static let shared = SmoothScrollService()
 
     @Published private(set) var isRunning = false
 
-    private var tap: CFMachPort?
-    private var runLoopSource: CFRunLoopSource?
-    private var leftMouseTap: CFMachPort?
-    private var leftMouseRunLoopSource: CFRunLoopSource?
-    private var displayLink: CADisplayLink?
-    private var frameTimer: Timer?
-    private var schedulerDisplayID: CGDirectDisplayID?
+    private let posterEngine = ScrollPosterEngine.shared
+    private let profileStore = ScrollProfileStore.shared
+
+    private var scrollTap: CFMachPort?
+    private var scrollRunLoopSource: CFRunLoopSource?
+    private var hotkeyTap: CFMachPort?
+    private var hotkeyRunLoopSource: CFRunLoopSource?
+    private var mouseDownTap: CFMachPort?
+    private var mouseDownRunLoopSource: CFRunLoopSource?
+
+    private var keeperTimer: DispatchSourceTimer?
+    private var restartTimestamps: [TimeInterval] = []
+
     private var screenObserver: NSObjectProtocol?
     private var sleepObserver: NSObjectProtocol?
+    private var resignObserver: NSObjectProtocol?
+    private var activateObserver: NSObjectProtocol?
+    private var terminateObserver: NSObjectProtocol?
 
-    private var engine = SmoothScrollSupport.Engine()
-    private var targetEvent: CGEvent?
-    private var targetPID: pid_t = 0
-    private var targetBundleID: String?
-    private var lastFrameTimestamp: TimeInterval?
+    private static let ownPID = ProcessInfo.processInfo.processIdentifier
 
-    private var currentSimulateTrackpad = false
-    private var currentNormalizeTiming = false
-    private var currentShifting = false
-    private var currentFlags: CGEventFlags = []
+    private let appCacheLock = NSLock()
+    private var appInfoCache: [pid_t: CachedAppInfo] = [:]
+    private var activeProfile = ScrollProfile.default
 
-    private static let ownProcessID = Int64(getpid())
-    private static let logitechDaemonBundleID = "com.logitech.manager.daemon"
-    private static let chromeBundleID = "com.google.Chrome"
-
-    private var tapCreationRetryUsed = false
-    private var tapCreationRetryWork: DispatchWorkItem?
-    private var cachedTargetPID: pid_t = 0
-    private var cachedTargetBundleID: String?
+    private struct CachedAppInfo {
+        let bundleID: String
+        let executableName: String
+        let bundlePath: String?
+        let executablePath: String?
+    }
 
     private init() {
         SessionActivity.shared.onChange { [weak self] _ in
@@ -66,556 +64,456 @@ final class SmoothScrollService: ObservableObject {
         }
     }
 
-    func suspend() { stop() }
+    func suspend() {
+        stop()
+    }
 
-    // MARK: - Tap Lifecycle
+    // MARK: - Lifecycle
 
     private func start() {
         ScrollWheelHIDStage.shared.setWatching(true, for: .smoothScroll)
-        guard tap == nil else {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            if let leftMouseTap { CGEvent.tapEnable(tap: leftMouseTap, enable: true) }
-            installScreenObserver()
-            installSleepObserver()
-            MouseAppExceptions.shared.setSourceTracking(true, for: .smoothScroll)
+
+        if scrollTap != nil {
+            enableAllTaps()
+            installObservers()
+            startKeeperTimer()
+            posterEngine.create()
+            posterEngine.startKeeper()
             isRunning = true
             return
         }
 
-        MouseAppExceptions.shared.setSourceTracking(true, for: .smoothScroll)
-        guard let tap = CGEvent.tapCreate(
+        let scrollMask = CGEventMask(1 << CGEventType.scrollWheel.rawValue)
+        guard let createdScrollTap = CGEvent.tapCreate(
             tap: ScrollWheelSupport.tapLocation,
-            place: .headInsertEventTap,
+            place: .tailAppendEventTap,
             options: .defaultTap,
-            eventsOfInterest: CGEventMask(1 << CGEventType.scrollWheel.rawValue),
+            eventsOfInterest: scrollMask,
             callback: { _, type, event, userInfo in
                 guard let userInfo else { return Unmanaged.passUnretained(event) }
                 let service = Unmanaged<SmoothScrollService>.fromOpaque(userInfo).takeUnretainedValue()
-                return service.handle(type: type, event: event)
+                return service.handleScroll(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            MouseAppExceptions.shared.setSourceTracking(false, for: .smoothScroll)
             ScrollWheelHIDStage.shared.setWatching(false, for: .smoothScroll)
             isRunning = false
-            guard !tapCreationRetryUsed else { return }
-            tapCreationRetryUsed = true
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.tapCreationRetryWork = nil
-                self.syncWithPreferences()
-            }
-            tapCreationRetryWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
             return
         }
 
-        tapCreationRetryUsed = false
-        tapCreationRetryWork?.cancel()
-        tapCreationRetryWork = nil
-        self.tap = tap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        runLoopSource = source
-        _ = ScrollInverter.shared
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        scrollTap = createdScrollTap
+        let scrollSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, createdScrollTap, 0)
+        scrollRunLoopSource = scrollSource
+        CFRunLoopAddSource(CFRunLoopGetMain(), scrollSource, .commonModes)
+        CGEvent.tapEnable(tap: createdScrollTap, enable: true)
 
-        installLeftMouseTap()
-        installScreenObserver()
-        installSleepObserver()
-        isRunning = true
-    }
-
-    private func installLeftMouseTap() {
-        guard leftMouseTap == nil else { return }
-        guard let mouseTap = CGEvent.tapCreate(
+        let hotkeyMask = CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+        if let createdHotkeyTap = CGEvent.tapCreate(
             tap: ScrollWheelSupport.tapLocation,
             place: .tailAppendEventTap,
             options: .listenOnly,
-            eventsOfInterest: CGEventMask(1 << CGEventType.leftMouseDown.rawValue),
+            eventsOfInterest: hotkeyMask,
             callback: { _, type, event, userInfo in
                 guard let userInfo else { return Unmanaged.passUnretained(event) }
                 let service = Unmanaged<SmoothScrollService>.fromOpaque(userInfo).takeUnretainedValue()
-                if type == .leftMouseDown {
-                    service.stopGlide(requestedPhase: .trackingEnd)
-                } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    if let port = service.leftMouseTap {
-                        CGEvent.tapEnable(tap: port, enable: true)
-                    }
-                }
-                return Unmanaged.passUnretained(event)
+                return service.handleHotkey(type: type, event: event)
             },
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return }
+        ) {
+            hotkeyTap = createdHotkeyTap
+            let hotkeySource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, createdHotkeyTap, 0)
+            hotkeyRunLoopSource = hotkeySource
+            CFRunLoopAddSource(CFRunLoopGetMain(), hotkeySource, .commonModes)
+            CGEvent.tapEnable(tap: createdHotkeyTap, enable: true)
+        }
 
-        leftMouseTap = mouseTap
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, mouseTap, 0)
-        leftMouseRunLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: mouseTap, enable: true)
+        let mouseMask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+        if let createdMouseTap = CGEvent.tapCreate(
+            tap: ScrollWheelSupport.tapLocation,
+            place: .tailAppendEventTap,
+            options: .listenOnly,
+            eventsOfInterest: mouseMask,
+            callback: { _, type, event, userInfo in
+                guard let userInfo else { return Unmanaged.passUnretained(event) }
+                let service = Unmanaged<SmoothScrollService>.fromOpaque(userInfo).takeUnretainedValue()
+                return service.handleMouseDown(type: type, event: event)
+            },
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) {
+            mouseDownTap = createdMouseTap
+            let mouseSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, createdMouseTap, 0)
+            mouseDownRunLoopSource = mouseSource
+            CFRunLoopAddSource(CFRunLoopGetMain(), mouseSource, .commonModes)
+            CGEvent.tapEnable(tap: createdMouseTap, enable: true)
+        }
+
+        posterEngine.create()
+        posterEngine.startKeeper()
+        installObservers()
+        startKeeperTimer()
+        isRunning = true
     }
 
     private func stop() {
-        tapCreationRetryWork?.cancel()
-        tapCreationRetryWork = nil
-        tapCreationRetryUsed = false
-        MouseAppExceptions.shared.setSourceTracking(false, for: .smoothScroll)
+        stopKeeperTimer()
+        removeObservers()
+        posterEngine.stop()
+        posterEngine.stopKeeper()
+        posterEngine.updateShifting(enable: false)
         ScrollWheelHIDStage.shared.setWatching(false, for: .smoothScroll)
-        removeScreenObserver()
-        removeSleepObserver()
 
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes) }
-        if let tap { CFMachPortInvalidate(tap) }
-        tap = nil
-        runLoopSource = nil
+        teardownTap(&scrollTap, &scrollRunLoopSource)
+        teardownTap(&hotkeyTap, &hotkeyRunLoopSource)
+        teardownTap(&mouseDownTap, &mouseDownRunLoopSource)
 
-        if let leftMouseTap { CGEvent.tapEnable(tap: leftMouseTap, enable: false) }
-        if let leftMouseRunLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), leftMouseRunLoopSource, .commonModes) }
-        if let leftMouseTap { CFMachPortInvalidate(leftMouseTap) }
-        leftMouseTap = nil
-        leftMouseRunLoopSource = nil
-
-        stopGlide(requestedPhase: .trackingEnd)
         isRunning = false
     }
 
-    // MARK: - Event Tap Callback
+    private func teardownTap(_ tap: inout CFMachPort?, _ source: inout CFRunLoopSource?) {
+        if let existingTap = tap {
+            CGEvent.tapEnable(tap: existingTap, enable: false)
+            CFMachPortInvalidate(existingTap)
+            tap = nil
+        }
+        if let existingSource = source {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), existingSource, .commonModes)
+            source = nil
+        }
+    }
 
-    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            stopGlide(requestedPhase: .trackingEnd)
-            let wanted = AppFeature.smoothScroll.isAvailable
-                && UserDefaults.standard.bool(forKey: DefaultsKey.smoothScrollEnabled)
-            let shouldRearm = SessionActivitySupport.tapShouldRun(
-                featureWanted: wanted,
-                accessibilityGranted: AXIsProcessTrusted(),
-                sessionIsActive: SessionActivity.shared.isActive
-            )
-            if shouldRearm, let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                if let leftMouseTap { CGEvent.tapEnable(tap: leftMouseTap, enable: true) }
-            } else {
-                DispatchQueue.main.async { [weak self] in
-                    self?.stop()
-                    self?.syncWithPreferences()
-                }
+    private func enableAllTaps() {
+        if let scrollTap { CGEvent.tapEnable(tap: scrollTap, enable: true) }
+        if let hotkeyTap { CGEvent.tapEnable(tap: hotkeyTap, enable: true) }
+        if let mouseDownTap { CGEvent.tapEnable(tap: mouseDownTap, enable: true) }
+    }
+
+    // MARK: - Observers & Keeper
+
+    private func installObservers() {
+        let center = NotificationCenter.default
+        let wsCenter = NSWorkspace.shared.notificationCenter
+
+        if screenObserver == nil {
+            screenObserver = center.addObserver(
+                forName: NSApplication.didChangeScreenParametersNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.posterEngine.recreateDisplayLink()
             }
+        }
+
+        if sleepObserver == nil {
+            sleepObserver = wsCenter.addObserver(
+                forName: NSWorkspace.willSleepNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.posterEngine.stop()
+                self?.posterEngine.updateShifting(enable: false)
+            }
+        }
+
+        if resignObserver == nil {
+            resignObserver = wsCenter.addObserver(
+                forName: NSWorkspace.sessionDidResignActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.stop()
+            }
+        }
+
+        if activateObserver == nil {
+            activateObserver = wsCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.syncFlagsFromSystem()
+            }
+        }
+
+        if terminateObserver == nil {
+            terminateObserver = wsCenter.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+                    return
+                }
+                self?.appCacheLock.lock()
+                self?.appInfoCache.removeValue(forKey: app.processIdentifier)
+                self?.appCacheLock.unlock()
+            }
+        }
+    }
+
+    private func removeObservers() {
+        let center = NotificationCenter.default
+        let wsCenter = NSWorkspace.shared.notificationCenter
+
+        if let screenObserver { center.removeObserver(screenObserver); self.screenObserver = nil }
+        if let sleepObserver { wsCenter.removeObserver(sleepObserver); self.sleepObserver = nil }
+        if let resignObserver { wsCenter.removeObserver(resignObserver); self.resignObserver = nil }
+        if let activateObserver { wsCenter.removeObserver(activateObserver); self.activateObserver = nil }
+        if let terminateObserver { wsCenter.removeObserver(terminateObserver); self.terminateObserver = nil }
+    }
+
+    private func startKeeperTimer() {
+        stopKeeperTimer()
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(200))
+        timer.setEventHandler { [weak self] in
+            self?.checkTapHealth()
+        }
+        keeperTimer = timer
+        timer.resume()
+    }
+
+    private func stopKeeperTimer() {
+        keeperTimer?.cancel()
+        keeperTimer = nil
+    }
+
+    private func checkTapHealth() {
+        guard isRunning else { return }
+        if let scrollTap, !CGEvent.tapIsEnabled(tap: scrollTap) {
+            let now = ProcessInfo.processInfo.systemUptime
+            restartTimestamps.removeAll { now - $0 > 60.0 }
+            if restartTimestamps.count < 3 {
+                restartTimestamps.append(now)
+                CGEvent.tapEnable(tap: scrollTap, enable: true)
+            } else {
+                stop()
+            }
+        }
+        if let hotkeyTap, !CGEvent.tapIsEnabled(tap: hotkeyTap) {
+            CGEvent.tapEnable(tap: hotkeyTap, enable: true)
+        }
+        if let mouseDownTap, !CGEvent.tapIsEnabled(tap: mouseDownTap) {
+            CGEvent.tapEnable(tap: mouseDownTap, enable: true)
+        }
+    }
+
+    private func syncFlagsFromSystem() {
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        let toggleActive = activeProfile.toggleKey.isPressed(in: flags)
+        posterEngine.updateShifting(enable: toggleActive)
+    }
+
+    // MARK: - Event Callbacks
+
+    private func handleHotkey(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let hotkeyTap { CGEvent.tapEnable(tap: hotkeyTap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard type == .flagsChanged else { return Unmanaged.passUnretained(event) }
+        let toggleActive = activeProfile.toggleKey.isPressed(in: event.flags)
+        posterEngine.updateShifting(enable: toggleActive)
+        return Unmanaged.passUnretained(event)
+    }
+
+    private func handleMouseDown(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let mouseDownTap { CGEvent.tapEnable(tap: mouseDownTap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+        guard type == .leftMouseDown else { return Unmanaged.passUnretained(event) }
+        posterEngine.stop()
+        return Unmanaged.passUnretained(event)
+    }
+
+    private func handleScroll(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            posterEngine.stop(.trackingEnd)
+            if let scrollTap { CGEvent.tapEnable(tap: scrollTap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
         guard type == .scrollWheel else { return Unmanaged.passUnretained(event) }
 
-        // Remote desktop continuous events already smoothed by host.
-        guard ScrollWheelHIDStage.shared.passed(event) else {
+        if event.getIntegerValueField(.eventSourceUserData) == ScrollWheelSupport.syntheticTag {
             return Unmanaged.passUnretained(event)
         }
+        let sourcePID = pid_t(event.getIntegerValueField(.eventSourceUnixProcessID))
+        if sourcePID == Self.ownPID {
+            return Unmanaged.passUnretained(event)
+        }
+
         if AppSwitcher.shared.scrollNavigationActive {
-            stopGlide(requestedPhase: .trackingEnd)
             return Unmanaged.passUnretained(event)
         }
 
-        // Skip our own synthetic frames.
-        let sourceProcessID = event.getIntegerValueField(.eventSourceUnixProcessID)
-        guard event.getIntegerValueField(.eventSourceUserData) != ScrollWheelSupport.syntheticTag,
-              sourceProcessID != Self.ownProcessID else {
+        let scrollEvent = ScrollEventData(with: event)
+        let hasVerticalDelta = scrollEvent.Y.valid && scrollEvent.Y.usableValue != 0.0
+        let hasHorizontalDelta = scrollEvent.X.valid && scrollEvent.X.usableValue != 0.0
+
+        let logitechPID = NSRunningApplication
+            .runningApplications(withBundleIdentifier: "com.logitech.manager.daemon")
+            .first?.processIdentifier
+        if scrollEvent.isTrackpad(logitechDaemonPID: logitechPID) {
             return Unmanaged.passUnretained(event)
         }
 
-        if ScreenshotSelectionController.steppedLoupeNeedsRawWheel(
-            optionPressed: event.flags.contains(.maskAlternate)
-        ) {
-            stopGlide(requestedPhase: .trackingEnd)
+        if isRemoteSmoothedEvent(event, sourcePID: sourcePID) {
             return Unmanaged.passUnretained(event)
         }
 
-        // Trackpad / Magic Mouse detection (phases or scrollCount != 0),
-        // unless emitted by Logitech Options daemon.
-        let scrollPhase = event.getDoubleValueField(.scrollWheelEventScrollPhase)
-        let momentumPhase = event.getDoubleValueField(.scrollWheelEventMomentumPhase)
-        let scrollCount = event.getDoubleValueField(.scrollWheelEventScrollCount)
-        if scrollPhase != 0.0 || momentumPhase != 0.0 || scrollCount != 0.0 {
-            if !isLogitechDaemon(processID: sourceProcessID) {
-                stopGlide(requestedPhase: .trackingEnd)
+        let targetPID = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
+        if targetPID <= 1 {
+            return Unmanaged.passUnretained(event)
+        }
+        if targetPID == Self.ownPID {
+            let nsEvent = NSEvent(cgEvent: event)
+            let windowNumber = nsEvent?.windowNumber ?? 0
+            if !ScreenshotSelectionController.isActiveLoupeWindow(windowNumber) {
+                return Unmanaged.passUnretained(event)
+            }
+            if ScreenshotSelectionController.steppedLoupeNeedsRawWheel(optionPressed: event.flags.contains(.maskAlternate)) {
                 return Unmanaged.passUnretained(event)
             }
         }
 
-        // Per-app exception list.
-        let exceptions = MouseAppExceptions.shared
-        guard !exceptions.excludesPointerTarget(
-            .smoothScroll,
-            at: event.location,
-            sourceProcessID: sourceProcessID
-        ) else {
-            stopGlide(requestedPhase: .trackingEnd)
-            return Unmanaged.passUnretained(event)
+        let targetInfo = lookupAppInfo(pid: targetPID)
+        let (profile, isCustom) = profileStore.resolveEffectiveProfile(
+            bundlePath: targetInfo?.bundlePath,
+            executablePath: targetInfo?.executablePath
+        )
+        activeProfile = profile
+
+        let flags = event.flags
+        let blockActive = profile.blockKey.isPressed(in: flags)
+        let toggleActive = profile.toggleKey.isPressed(in: flags)
+        let dashActive = profile.dashKey.isPressed(in: flags)
+        posterEngine.updateShifting(enable: toggleActive)
+
+        var enableSmooth = !blockActive
+        var enableSmoothVertical = enableSmooth && profile.smoothVertical
+        var enableSmoothHorizontal = enableSmooth && profile.smoothHorizontal
+
+        if targetInfo?.bundleID == "com.apple.dock" {
+            enableSmooth = false
+            enableSmoothVertical = false
+            enableSmoothHorizontal = false
         }
 
-        let defaults = UserDefaults.standard
-        let direction = ScrollDirectionPreferences(defaults: defaults)
-        let scrollTargetExcluded = exceptions.excludesPointerTarget(
-            .scrollDirection,
-            at: event.location,
-            sourceProcessID: sourceProcessID
-        )
-        if !scrollTargetExcluded, direction.zoom.action(for: event) != nil {
-            stopGlide(requestedPhase: .trackingEnd)
-            if ScrollInverter.shared.consumeZoom(event, direction: direction) { return nil }
-            if !ScrollWheelTarget.shared.contains(event.location) {
-                return Unmanaged.passUnretained(event)
+        let effectiveReverseVertical = isCustom
+            ? profile.reverseVertical
+            : (UserDefaults.standard.bool(forKey: DefaultsKey.scrollInverterEnabled) || profile.reverseVertical)
+        let effectiveReverseHorizontal = isCustom
+            ? profile.reverseHorizontal
+            : (UserDefaults.standard.bool(forKey: DefaultsKey.scrollInverterHorizontalEnabled) || profile.reverseHorizontal)
+
+        let willShiftVerticalToHorizontal = toggleActive && hasVerticalDelta && !hasHorizontalDelta
+        let verticalReversePreference = willShiftVerticalToHorizontal ? effectiveReverseHorizontal : effectiveReverseVertical
+        let reversedVertical = hasVerticalDelta && verticalReversePreference
+        let reversedHorizontal = hasHorizontalDelta && effectiveReverseHorizontal
+
+        if reversedVertical {
+            scrollEvent.reverseY()
+        }
+        if reversedHorizontal {
+            scrollEvent.reverseX()
+        }
+
+        let verticalPreference = willShiftVerticalToHorizontal ? enableSmoothHorizontal : enableSmoothVertical
+        var shouldSmoothVertical = hasVerticalDelta && verticalPreference
+        var shouldSmoothHorizontal = hasHorizontalDelta && enableSmoothHorizontal
+
+        if !enableSmooth {
+            shouldSmoothVertical = false
+            shouldSmoothHorizontal = false
+        }
+
+        let step = profile.step
+        var smoothedY = 0.0
+        var smoothedX = 0.0
+
+        if shouldSmoothVertical {
+            if scrollEvent.Y.usableValue.magnitude < step {
+                scrollEvent.normalizeY(step)
             }
+            smoothedY = scrollEvent.Y.usableValue
+        }
+        if shouldSmoothHorizontal {
+            if scrollEvent.X.usableValue.magnitude < step {
+                scrollEvent.normalizeX(step)
+            }
+            smoothedX = scrollEvent.X.usableValue
         }
 
-        // Ensure valid target process and window (skip our own panels except active loupe).
-        guard let pid = pid_t(exactly: event.getIntegerValueField(.eventTargetUnixProcessID)),
-              pid > 0,
-              let template = event.copy(),
-              let windowNumber = NSEvent(cgEvent: template)?.windowNumber, windowNumber > 0,
-              Int64(pid) != Self.ownProcessID || ScreenshotSelectionController.isActiveLoupeWindow(windowNumber) else {
-            stopGlide(requestedPhase: .trackingEnd)
-            return Unmanaged.passUnretained(event)
-        }
-
-        // Read modifier hotkeys.
-        let dashModifier = ScrollModifierKey(
-            storageValue: defaults.string(forKey: DefaultsKey.smoothScrollDashModifier) ?? ScrollModifierKey.option.rawValue
-        )
-        let toggleModifier = ScrollModifierKey(
-            storageValue: defaults.string(forKey: DefaultsKey.smoothScrollToggleModifier) ?? ScrollModifierKey.shift.rawValue
-        )
-        let blockModifier = ScrollModifierKey(
-            storageValue: defaults.string(forKey: DefaultsKey.smoothScrollBlockModifier) ?? ScrollModifierKey.command.rawValue
-        )
-
-        // Block key temporarily disables smooth scrolling so raw wheel passes through.
-        if blockModifier.isPressed(in: event.flags) {
-            stopGlide(requestedPhase: .trackingEnd)
-            return Unmanaged.passUnretained(event)
-        }
-
-        let wheelTapRunning = ScrollInverter.shared.isRunning
-        let adjustDirectionHere = wheelTapRunning && !scrollTargetExcluded
-        let horizontalModifier = adjustDirectionHere ? direction.horizontalModifier : nil
-        let speedPrefs = ScrollSpeedPreferences(defaults: defaults)
-        let speedKey = wheelTapRunning ? speedPrefs.matchingModifier(
-            for: event,
-            horizontalModifier: horizontalModifier,
-            isExcepted: exceptions.excludesPointerTarget(.scrollSpeed, at: event.location, sourceProcessID: sourceProcessID),
-            targetsOwnWindow: ScrollWheelTarget.shared.contains(event.location)
-        ) : nil
-
-        let toggleShiftActive = toggleModifier.isPressed(in: event.flags)
-        let redirectedByDirection: Bool
-        if let modifier = horizontalModifier {
-            redirectedByDirection = ScrollWheelSupport.redirectVerticalScroll(
-                event,
-                modifier: modifier,
-                targetsOwnWindow: ScrollWheelTarget.shared.contains(event.location)
-            )
-        } else {
-            redirectedByDirection = false
-        }
-        let shifting = toggleShiftActive || redirectedByDirection
-
-        // Extract axis deltas with exact priority: PointDelta -> FixedPtDelta -> Delta.
-        var rawY = extractAxisValue(event: event, axis: 1)
-        var rawX = extractAxisValue(event: event, axis: 2)
-        let hasY = rawY != 0.0
-        let hasX = rawX != 0.0
-        guard hasY || hasX else {
-            return Unmanaged.passUnretained(event)
-        }
-
-        // Direction inversion (if ScrollInverter is running and not excluded).
-        let invertVertical = adjustDirectionHere && direction.invertVertical
-        let invertHorizontal = adjustDirectionHere && direction.invertHorizontal
-        let willShiftVerticalToHorizontal = shifting && hasY && !hasX
-        let reverseY = hasY && (willShiftVerticalToHorizontal ? invertHorizontal : invertVertical)
-        let reverseX = hasX && invertHorizontal
-        if reverseY {
-            rawY = -rawY
-            negateFields(on: event, axis: 1)
-        }
-        if reverseX {
-            rawX = -rawX
-            negateFields(on: event, axis: 2)
-        }
-
-        // Smooth axis preferences.
-        let smoothVertical = defaults.object(forKey: DefaultsKey.smoothScrollVertical) as? Bool ?? true
-        let smoothHorizontal = defaults.object(forKey: DefaultsKey.smoothScrollHorizontal) as? Bool ?? true
-        let verticalPreference = willShiftVerticalToHorizontal ? smoothHorizontal : smoothVertical
-        let shouldSmoothY = hasY && verticalPreference
-        let shouldSmoothX = hasX && smoothHorizontal
-
-        let step = SmoothScrollSupport.sanitizedStep(
-            defaults.object(forKey: DefaultsKey.smoothScrollStepDistance) as? Double ?? SmoothScrollSupport.defaultStep
-        )
-        let speed = SmoothScrollSupport.sanitizedSpeed(
-            defaults.object(forKey: DefaultsKey.smoothScrollSpeed) as? Double ?? SmoothScrollSupport.defaultSpeed
-        )
-        let duration = SmoothScrollSupport.sanitizedDuration(
-            defaults.object(forKey: DefaultsKey.smoothScrollDuration) as? Double ?? SmoothScrollSupport.defaultDuration
-        )
-
-        let smoothedY = shouldSmoothY ? SmoothScrollSupport.normalizeAxis(rawY, minimumStep: step) : 0.0
-        let smoothedX = shouldSmoothX ? SmoothScrollSupport.normalizeAxis(rawX, minimumStep: step) : 0.0
-
-        let needsPassthrough = (hasY && !shouldSmoothY) || (hasX && !shouldSmoothX)
-        let shouldSmoothAny = smoothedY != 0.0 || smoothedX != 0.0
+        let needVerticalPassthrough = hasVerticalDelta && !shouldSmoothVertical
+        let needHorizontalPassthrough = hasHorizontalDelta && !shouldSmoothHorizontal
+        let needsPassthrough = needVerticalPassthrough || needHorizontalPassthrough
+        let shouldSmoothAny = (smoothedY != 0.0) || (smoothedX != 0.0)
 
         if shouldSmoothAny {
-            // Update target metadata.
-            if targetPID != pid {
-                targetPID = pid
-                targetBundleID = bundleIdentifier(for: pid)
-            }
-            targetEvent = template
-
-            var glideFlags = event.flags
-            if let dashFlag = dashModifier.flag { glideFlags.remove(dashFlag) }
-            if let toggleFlag = toggleModifier.flag { glideFlags.remove(toggleFlag) }
-            if let speedKey { glideFlags.remove(speedKey.flag) }
-            currentFlags = glideFlags
-            currentShifting = shifting
-            currentSimulateTrackpad = defaults.bool(forKey: DefaultsKey.smoothScrollSimulateTrackpad)
-            currentNormalizeTiming = defaults.bool(forKey: DefaultsKey.smoothScrollNormalizeTiming)
-
-            let dashActive = dashModifier.isPressed(in: event.flags)
-            let speedScale = speedKey == nil ? 1.0 : Double(speedPrefs.multiplier)
-            let amplification = (dashActive ? SmoothScrollSupport.dashAmplification : 1.0) * speedScale
-
-            let immediatePhases = engine.update(
+            posterEngine.update(
+                event: event,
+                duration: ScrollPosterEngine.durationTransition(profile.duration),
                 y: smoothedY,
                 x: smoothedX,
-                speed: speed,
-                amplification: amplification,
-                duration: duration,
-                now: ProcessInfo.processInfo.systemUptime
-            )
-            for item in immediatePhases where currentSimulateTrackpad {
-                postFrame(
-                    delta: (0, 0),
-                    phaseOverride: item.phase.values
-                )
-            }
-            startGlideIfNeeded()
+                speed: profile.speed,
+                amplification: dashActive ? profile.dashAmplification : 1.0,
+                targetPID: targetPID,
+                targetBundleID: targetInfo?.bundleID ?? "",
+                simTrackpad: profile.simulateTrackpad,
+                normalizeTiming: profileStore.normalizeTiming
+            ).tryStart()
         }
 
         if needsPassthrough {
-            if shouldSmoothY { clearFields(on: event, axis: 1) }
-            if shouldSmoothX { clearFields(on: event, axis: 2) }
+            if shouldSmoothVertical {
+                scrollEvent.clearY()
+            }
+            if shouldSmoothHorizontal {
+                scrollEvent.clearX()
+            }
             return Unmanaged.passUnretained(event)
         }
 
-        return shouldSmoothAny ? nil : Unmanaged.passUnretained(event)
-    }
-
-    // MARK: - Field Helpers
-
-    private func extractAxisValue(event: CGEvent, axis: Int) -> Double {
-        let ptField: CGEventField = axis == 1 ? .scrollWheelEventPointDeltaAxis1 : .scrollWheelEventPointDeltaAxis2
-        let fixPtField: CGEventField = axis == 1 ? .scrollWheelEventFixedPtDeltaAxis1 : .scrollWheelEventFixedPtDeltaAxis2
-        let lineField: CGEventField = axis == 1 ? .scrollWheelEventDeltaAxis1 : .scrollWheelEventDeltaAxis2
-
-        let pt = event.getDoubleValueField(ptField)
-        if pt != 0.0 { return pt }
-        let fixPt = event.getDoubleValueField(fixPtField)
-        if fixPt != 0.0 { return fixPt }
-        let line = event.getIntegerValueField(lineField)
-        if line != 0 { return Double(line) }
-        return 0.0
-    }
-
-    private func negateFields(on event: CGEvent, axis: Int) {
-        let lineField: CGEventField = axis == 1 ? .scrollWheelEventDeltaAxis1 : .scrollWheelEventDeltaAxis2
-        let ptField: CGEventField = axis == 1 ? .scrollWheelEventPointDeltaAxis1 : .scrollWheelEventPointDeltaAxis2
-        let fixPtField: CGEventField = axis == 1 ? .scrollWheelEventFixedPtDeltaAxis1 : .scrollWheelEventFixedPtDeltaAxis2
-        event.setIntegerValueField(lineField, value: -event.getIntegerValueField(lineField))
-        event.setDoubleValueField(ptField, value: -event.getDoubleValueField(ptField))
-        event.setDoubleValueField(fixPtField, value: -event.getDoubleValueField(fixPtField))
-    }
-
-    private func clearFields(on event: CGEvent, axis: Int) {
-        let lineField: CGEventField = axis == 1 ? .scrollWheelEventDeltaAxis1 : .scrollWheelEventDeltaAxis2
-        let ptField: CGEventField = axis == 1 ? .scrollWheelEventPointDeltaAxis1 : .scrollWheelEventPointDeltaAxis2
-        let fixPtField: CGEventField = axis == 1 ? .scrollWheelEventFixedPtDeltaAxis1 : .scrollWheelEventFixedPtDeltaAxis2
-        event.setIntegerValueField(lineField, value: 0)
-        event.setDoubleValueField(ptField, value: 0.0)
-        event.setDoubleValueField(fixPtField, value: 0.0)
-    }
-
-    private func isLogitechDaemon(processID: Int64) -> Bool {
-        guard processID > 0 else { return false }
-        return NSRunningApplication(processIdentifier: pid_t(processID))?.bundleIdentifier == Self.logitechDaemonBundleID
-    }
-
-    private func bundleIdentifier(for pid: pid_t) -> String? {
-        if cachedTargetPID == pid { return cachedTargetBundleID }
-        cachedTargetPID = pid
-        cachedTargetBundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-        return cachedTargetBundleID
-    }
-
-    // MARK: - Glide Frame Clock
-
-    private func startGlideIfNeeded() {
-        let screen = NSScreen.withMouse
-        var displayID: CGDirectDisplayID?
-        if let candidate = screen?.displayID, candidate != 0 {
-            displayID = candidate
+        if shouldSmoothAny && posterEngine.isAvailable {
+            return nil
         }
-        if displayLink != nil, displayID == schedulerDisplayID { return }
-        if frameTimer != nil, displayID == nil { return }
+        return Unmanaged.passUnretained(event)
+    }
 
-        stopFrameScheduler()
-        if let screen, let displayID {
-            let link = screen.displayLink(target: self, selector: #selector(displayLinkDidFire(_:)))
-            displayLink = link
-            schedulerDisplayID = displayID
-            link.add(to: .main, forMode: .common)
-            return
+    private func isRemoteSmoothedEvent(_ event: CGEvent, sourcePID: pid_t) -> Bool {
+        guard sourcePID > 0,
+              event.getDoubleValueField(.scrollWheelEventIsContinuous) == 1.0,
+              let info = lookupAppInfo(pid: sourcePID) else {
+            return false
         }
+        let remoteNames = ["screensharingd", "ScreensharingAgent", "ARDAgent"]
+        return remoteNames.contains { info.executableName.localizedCaseInsensitiveContains($0) }
+            || info.bundleID.localizedCaseInsensitiveContains("ScreenSharing")
+            || info.bundleID.localizedCaseInsensitiveContains("remotedesktop")
+    }
 
-        lastFrameTimestamp = ProcessInfo.processInfo.systemUptime - SmoothScrollSupport.frameInterval
-        let timer = Timer(timeInterval: SmoothScrollSupport.frameInterval, repeats: true) { [weak self] _ in
-            self?.emitTimerFrame()
+    private func lookupAppInfo(pid: pid_t) -> CachedAppInfo? {
+        guard pid > 0 else { return nil }
+        appCacheLock.lock()
+        if let cached = appInfoCache[pid] {
+            appCacheLock.unlock()
+            return cached
         }
-        RunLoop.main.add(timer, forMode: .common)
-        frameTimer = timer
-        emitTimerFrame()
-    }
+        appCacheLock.unlock()
 
-    private func stopGlide(requestedPhase: SmoothScrollSupport.Phase) {
-        stopFrameScheduler()
-        if let finalPhase = engine.finishStop(requestedPhase: requestedPhase) {
-            if currentSimulateTrackpad {
-                postFrame(delta: (0, 0), phaseOverride: finalPhase.values)
-            } else if targetBundleID == Self.chromeBundleID {
-                postFrame(delta: (0, 0), phaseOverride: SmoothScrollSupport.Phase.trackingEnd.values)
-            }
+        guard let app = NSRunningApplication(processIdentifier: pid) else {
+            return nil
         }
-        engine.reset()
-        targetEvent = nil
-        targetPID = 0
-        targetBundleID = nil
-    }
-
-    private func stopFrameScheduler() {
-        displayLink?.invalidate()
-        displayLink = nil
-        frameTimer?.invalidate()
-        frameTimer = nil
-        schedulerDisplayID = nil
-        lastFrameTimestamp = nil
-    }
-
-    @objc private func displayLinkDidFire(_ sender: CADisplayLink) {
-        guard let displayLink, sender === displayLink else { return }
-        let firstElapsed = sender.duration > 0 ? sender.duration : SmoothScrollSupport.frameInterval
-        emitFrame(at: sender.timestamp, firstElapsed: firstElapsed)
-    }
-
-    private func emitTimerFrame() {
-        emitFrame(
-            at: ProcessInfo.processInfo.systemUptime,
-            firstElapsed: SmoothScrollSupport.frameInterval
-        )
-    }
-
-    private func emitFrame(at timestamp: TimeInterval, firstElapsed: TimeInterval) {
-        let elapsed: TimeInterval
-        if let lastFrameTimestamp {
-            elapsed = timestamp - lastFrameTimestamp
-        } else {
-            elapsed = firstElapsed
-        }
-        lastFrameTimestamp = timestamp
-
-        let now = ProcessInfo.processInfo.systemUptime
-        let outcome = engine.step(
-            interval: elapsed,
-            now: now,
-            shifting: currentShifting,
-            normalizeTiming: currentNormalizeTiming,
-            quantizePID: targetPID > 0 ? targetPID : nil
+        let info = CachedAppInfo(
+            bundleID: app.bundleIdentifier ?? "",
+            executableName: app.executableURL?.lastPathComponent ?? "",
+            bundlePath: app.bundleURL?.standardizedFileURL.path,
+            executablePath: app.executableURL?.standardizedFileURL.path
         )
 
-        for action in outcome.phaseActions where currentSimulateTrackpad {
-            postFrame(delta: (0, 0), phaseOverride: action.phase.values)
-        }
-
-        if let delta = outcome.emittedDelta, delta.y != 0 || delta.x != 0 {
-            postFrame(delta: delta, phaseOverride: nil)
-        }
-
-        if let stopPhase = outcome.stopPhase {
-            stopGlide(requestedPhase: stopPhase)
-        }
-    }
-
-    private func postFrame(delta: (y: Double, x: Double), phaseOverride: (scroll: Double, momentum: Double)?) {
-        guard targetPID > 0, let event = targetEvent?.copy() else {
-            engine.didDeliverFrame()
-            return
-        }
-        if let override = phaseOverride {
-            event.setDoubleValueField(.scrollWheelEventScrollPhase, value: override.scroll)
-            event.setDoubleValueField(.scrollWheelEventMomentumPhase, value: override.momentum)
-        } else if currentSimulateTrackpad {
-            let phaseValues = engine.phaseMachine.phase.values
-            event.setDoubleValueField(.scrollWheelEventScrollPhase, value: phaseValues.scroll)
-            event.setDoubleValueField(.scrollWheelEventMomentumPhase, value: phaseValues.momentum)
-        } else {
-            event.setDoubleValueField(.scrollWheelEventScrollPhase, value: 0.0)
-            event.setDoubleValueField(.scrollWheelEventMomentumPhase, value: 0.0)
-        }
-        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: delta.y)
-        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: delta.x)
-        event.setDoubleValueField(.scrollWheelEventIsContinuous, value: 1.0)
-        event.setIntegerValueField(.eventSourceUserData, value: ScrollWheelSupport.syntheticTag)
-        event.setIntegerValueField(.eventSourceUnixProcessID, value: Self.ownProcessID)
-        event.flags = currentFlags
-        event.postToPid(targetPID)
-        engine.didDeliverFrame()
-    }
-
-    // MARK: - Observers
-
-    private func installScreenObserver() {
-        guard screenObserver == nil else { return }
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            guard self?.engine.isActive == true else { return }
-            self?.startGlideIfNeeded()
-        }
-    }
-
-    private func removeScreenObserver() {
-        if let screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-        }
-        screenObserver = nil
-    }
-
-    private func installSleepObserver() {
-        guard sleepObserver == nil else { return }
-        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.willSleepNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.stopGlide(requestedPhase: .trackingEnd)
-        }
-    }
-
-    private func removeSleepObserver() {
-        if let sleepObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
-        }
-        sleepObserver = nil
+        appCacheLock.lock()
+        appInfoCache[pid] = info
+        appCacheLock.unlock()
+        return info
     }
 }

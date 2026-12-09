@@ -101,13 +101,6 @@ enum ReleaseChangeAliases {
         case .urlCleaner: return ["clean url", "url cleaner", "url cleaning"]
         case .diskImageInstaller: return ["disk image installer", "disk images", "disk image",
             "disk image installation"]
-        case .mixer: return ["volume mixer", "sound mixer", "mixer", "per-app audio output", "per-app output",
-            "app's volume"]
-        case .soundOutputSwitcher: return ["output switcher", "sound output switcher"]
-        case .audioPriority: return ["audio device priority"]
-        case .micMute: return ["mute microphone", "mic mute", "microphone mute", "muting the microphone"]
-        case .musicBlock: return ["music app blocker", "replacement for music", "music launch blocking",
-            "music from opening", "unwanted music launches"]
         case .keepAwake: return ["keep awake", "closed lid mode", "keep going with lid closed", "keep-awake"]
         case .brightness: return [.exact("Displays"), "display brightness", "brightness keys",
             "brightness shortcuts", "control displays", "display controls", "extra dimming", "closed-lid dimming",

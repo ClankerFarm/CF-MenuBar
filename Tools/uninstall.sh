@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Strict-1.0.0
 # Copyright (c) 2026 ClankerFarm
 
-# Cleanly removes CF-Menu and every piece of system state it created:
+# Cleanly removes ClankerBar and every piece of system state it created:
 # the fan helper daemon, the login item, TCC permissions, preferences, saved
 # state, the app's own data folder and (if present) the password-free
 # closed-lid sudoers rule. Leaves no dead entries behind.
@@ -10,8 +10,8 @@
 set -uo pipefail
 
 BUNDLE="com.clankerfarm.cfmenu"
-APP="/Applications/CF-Menu.app"
-LEGACY_APP="/Applications/CF-Menu Utils.app"
+APP="/Applications/ClankerBar.app"
+LEGACY_APP="/Applications/CF-Menu.app"
 
 # A readable domain with a missing key is different from a failed read. Export
 # the whole domain first, including an empty dictionary when it does not exist.
@@ -164,7 +164,7 @@ sleep 0.5
 # Detaches the login item (no BTM tombstone), restores normal sleep and puts back Space
 # rearranging.
 ran_app=0
-for candidate in "$APP/Contents/MacOS/CF-Menu" "$LEGACY_APP/Contents/MacOS/CF-MenuUtils"; do
+for candidate in "$APP/Contents/MacOS/CF-Menu" "$LEGACY_APP/Contents/MacOS/CFMenu"; do
     if [[ -x "$candidate" ]]; then
         echo "▸ Detaching login item, restoring sleep and Space rearranging…"
         ran_app=1
@@ -246,7 +246,7 @@ for rule in "${RULES[@]}"; do
 done
 if (( ${#found_rules} )); then
     echo "▸ Removing closed-lid sudoers rule (asks for your admin password)…"
-    osascript -e "do shell script \"rm -f $found_rules\" with administrator privileges with prompt \"CF-Menu uninstaller\"" || true
+    osascript -e "do shell script \"rm -f $found_rules\" with administrator privileges with prompt \"ClankerBar uninstaller\"" || true
 fi
 
 # `--uninstall` restores sleep, but it runs before the app has an
@@ -283,32 +283,32 @@ case "$(spaces_removal_state "$spaces_owed" "$spaces_journal")" in
 esac
 
 if (( sleep_stuck == 0 && sleep_unknown == 0 && spaces_stuck == 0 && spaces_unloaded == 0 && spaces_unknown == 0 )); then
-    echo "✓ CF-Menu fully removed."
+    echo "✓ ClankerBar fully removed."
     exit 0
 fi
 if (( sleep_stuck )); then
-    echo "⚠ CF-Menu removed, but this Mac still has sleep switched off." >&2
+    echo "⚠ ClankerBar removed, but this Mac still has sleep switched off." >&2
     echo "  Closed-lid mode disabled it, and restoring it needed a password this script could not ask for." >&2
     echo "  Put it back with: sudo pmset disablesleep 0" >&2
 fi
 if (( sleep_unknown )); then
-    echo "⚠ CF-Menu removed, but whether sleep came back could not be read." >&2
+    echo "⚠ ClankerBar removed, but whether sleep came back could not be read." >&2
     echo "  Closed-lid mode had switched it off. Check with: pmset -g | grep SleepDisabled" >&2
     echo "  If that reads 1, put it back with: sudo pmset disablesleep 0" >&2
 fi
 if (( spaces_stuck )); then
-    echo "⚠ CF-Menu removed, but Spaces are still kept in a fixed order." >&2
+    echo "⚠ ClankerBar removed, but Spaces are still kept in a fixed order." >&2
     echo "  Fixed Space order had turned rearranging off, and it was not put back." >&2
     echo "  Turn it back on in System Settings › Desktop & Dock with" >&2
     echo "  \"Automatically rearrange Spaces based on most recent use\"." >&2
 fi
 if (( spaces_unloaded )); then
-    echo "⚠ CF-Menu removed, but the Dock still keeps Spaces in a fixed order." >&2
+    echo "⚠ ClankerBar removed, but the Dock still keeps Spaces in a fixed order." >&2
     echo "  Space rearranging was put back on, and the Dock reads it when it restarts." >&2
     echo "  Log out and back in to finish." >&2
 fi
 if (( spaces_unknown )); then
-    print -u2 "CF-Menu removed, but whether Space rearranging was restored could not be confirmed."
+    print -u2 "ClankerBar removed, but whether Space rearranging was restored could not be confirmed."
     print -u2 "Check Automatically rearrange Spaces based on most recent use in System Settings."
 fi
 exit 1

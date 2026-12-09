@@ -8,15 +8,12 @@ struct QuickToolsSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var permissions = Permissions.shared
-    @ObservedObject private var micMute = MicMuteService.shared
     @ObservedObject private var quickToggles = QuickTogglesService.shared
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var cameraPreview = CameraPreviewService.shared
     @ObservedObject private var scratchpad = ScratchpadService.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @AppStorage(DefaultsKey.quickLauncherShortcutEnabled) private var launcherShortcutEnabled = true
-    @AppStorage(DefaultsKey.micMuteShortcutEnabled) private var micShortcutEnabled = false
-    @AppStorage(DefaultsKey.micMuteFollowCallApps) private var micFollowCallApps = false
     @AppStorage(DefaultsKey.quitAppsShortcutEnabled) private var quitAllShortcutEnabled = false
     @AppStorage(DefaultsKey.quitAppsExceptFrontShortcutEnabled) private var quitOthersShortcutEnabled = false
     @AppStorage(DefaultsKey.cameraPreviewShortcutEnabled) private var cameraShortcutEnabled = false
@@ -25,7 +22,6 @@ struct QuickToolsSettings: View {
     @AppStorage(DefaultsKey.scratchpadCloseOnClickOutside) private var scratchpadCloseOnClickOutside = true
     @AppStorage(DefaultsKey.scratchpadBackgroundOpacity) private var scratchpadBackgroundOpacity = 0.0
     @AppStorage(DefaultsKey.scratchpadTextSize) private var scratchpadTextSize = ScratchpadSupport.defaultTextSize
-    @AppStorage(DefaultsKey.micMuteMenuBarIndicator) private var micMenuBarIndicator = false
     @AppStorage(DefaultsKey.cleaningModeKeepScreenVisible) private var cleaningModeKeepScreenVisible = false
 
     var body: some View {
@@ -148,51 +144,6 @@ struct QuickToolsSettings: View {
                     Text(l10n.s.quitAppsName)
                 }
                 .settingsFormSectionAnchor(.quitApps)
-            }
-
-            if AppFeature.micMute.isAvailable {
-                Section {
-                    Button {
-                        MicMuteService.shared.toggle()
-                    } label: {
-                        Label(micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName,
-                              systemImage: micMute.controlSymbol)
-                    }
-                    microphoneStatus
-                    Text(l10n.s.micMuteCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle(l10n.s.micMuteFollowCallAppsToggle, isOn: $micFollowCallApps)
-                        .onChange(of: micFollowCallApps) { _, _ in
-                            micMute.syncWithPreferences()
-                        }
-                    Text(l10n.s.micMuteFollowCallAppsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle(l10n.s.micMuteMenuBarToggle, isOn: $micMenuBarIndicator)
-                    Text(l10n.s.micMuteMenuBarCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle(l10n.s.quickToolShortcutToggle, isOn: $micShortcutEnabled)
-                        .onChange(of: micShortcutEnabled) { _, _ in
-                            MicMuteService.shared.syncWithPreferences()
-                        }
-                    ShortcutPreferenceRow(role: .micMute,
-                                          isEnabled: micShortcutEnabled) {
-                        MicMuteService.shared.syncWithPreferences()
-                    }
-                    if micShortcutEnabled, micMute.shortcutRegistrationFailed {
-                        Text(l10n.s.shortcutUnavailable)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
-                } header: {
-                    Text(l10n.s.micMuteName)
-                }
-                .settingsFormSectionAnchor(.micMute)
-            } else if micMute.warning != nil {
-                Section(l10n.s.micMuteName) { microphoneStatus }
-                    .settingsFormSectionAnchor(.micMute)
             }
 
             if AppFeature.cameraPreview.isAvailable {
@@ -342,18 +293,6 @@ struct QuickToolsSettings: View {
             }
         }
         .formStyle(.grouped)
-    }
-
-    @ViewBuilder private var microphoneStatus: some View {
-        if micMute.isMuted || micMute.warning != nil {
-            Label(micMute.warning?.message ?? l10n.s.micMutedHUD,
-                  systemImage: micMute.controlSymbol)
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
-        if micMute.warning == .manualRestore {
-            Button(l10n.s.micManualRestoreChecked) { micMute.acknowledgeManualRestore() }
-        }
     }
 
     private var scratchpadBackgroundOpacityBinding: Binding<Double> {

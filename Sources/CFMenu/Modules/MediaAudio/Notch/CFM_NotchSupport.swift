@@ -7,15 +7,12 @@ import Foundation
 import CoreGraphics
 
 enum NotchModule: String, CaseIterable, Identifiable {
-    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch
+    case controls, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch
     var id: String { rawValue }
 
     var symbol: String {
         switch self {
         case .controls: return "slider.horizontal.3"
-        // A speaker reads as sound at a glance; faders beside the settings
-        // gear looked like a second settings button.
-        case .mixer: return "speaker.wave.2"
         case .music: return "music.note"
         case .timer: return "timer"
         case .camera: return "web.camera"
@@ -38,7 +35,6 @@ enum NotchModule: String, CaseIterable, Identifiable {
     var shortcutKey: String {
         switch self {
         case .controls: return "c"
-        case .mixer: return "v"
         case .music: return "m"
         case .clipboard: return "b"
         case .captures: return "s"
@@ -64,7 +60,6 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .downloads: return AppFeature.notchDownloads.isAvailable(in: defaults)
         case .notifications: return AppFeature.notchNotifications.isAvailable(in: defaults)
         case .calendar: return AppFeature.notchCalendar.isAvailable(in: defaults)
-        case .mixer: return AppFeature.mixer.isAvailable(in: defaults)
         case .tools: return AppFeature.quickLauncher.isAvailable(in: defaults)
         case .clipboard: return AppFeature.clipboardHistory.isAvailable(in: defaults)
         case .captures:
@@ -281,7 +276,7 @@ enum NotchLayout {
     /// or was replaced, while the island was closed leaves no row.
     static func levelRowHeight(shown: Bool, event: NotchEvent?, hasLevel: Bool,
                                pageHeight: CGFloat, limit: CGFloat) -> CGFloat {
-        guard shown, hasLevel, let event, [.volume, .brightness, .keyboardLight].contains(event),
+        guard shown, hasLevel, let event, [.brightness, .keyboardLight].contains(event),
               levelRowFits(pageHeight: pageHeight, limit: limit) else { return 0 }
         return levelBelowRowHeight
     }
@@ -1304,12 +1299,12 @@ enum NotchControlSetupRequirement: Equatable {
 }
 
 enum NotchControlItem: String, CaseIterable, Identifiable {
-    case volume, brightness, keyboardLight, music, mixer, keepAwake, timer, calendar, microphone, screenshot, recording, speedTest, panel, commandBar, scratchpad
-    static let defaultHidden = "keyboardLight,microphone,screenshot,recording,speedTest,panel,commandBar,scratchpad"
+    case brightness, keyboardLight, music, keepAwake, timer, calendar, screenshot, recording, speedTest, panel, commandBar, scratchpad
+    static let defaultHidden = "keyboardLight,screenshot,recording,speedTest,panel,commandBar,scratchpad"
     var id: String { rawValue }
 
     /// A level draws as a slider in the card row; everything else is a tile.
-    var isLevel: Bool { self == .volume || self == .brightness || self == .keyboardLight }
+    var isLevel: Bool { self == .brightness || self == .keyboardLight }
 
     /// Whether this Mac has a keyboard light. Only the brightness service can
     /// ask the hardware, so launch points this at it before anything reads
@@ -1319,17 +1314,14 @@ enum NotchControlItem: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .volume: return "speaker.wave.2.fill"
         case .brightness: return "sun.max.fill"
         case .keyboardLight: return "light.max"
         case .keepAwake: return "cup.and.saucer"
-        case .microphone: return "mic.fill"
         case .screenshot: return "camera.viewfinder"
         case .recording: return "record.circle"
         case .speedTest: return "speedometer"
         // The app panel opens as a bubble under the menu bar icon.
         case .panel: return "bubble.middle.top"
-        case .mixer: return NotchModule.mixer.symbol
         case .commandBar: return "command"
         case .scratchpad: return "note.text"
         case .music: return NotchModule.music.symbol
@@ -1340,16 +1332,13 @@ enum NotchControlItem: String, CaseIterable, Identifiable {
 
     var setupRequirement: NotchControlSetupRequirement {
         switch self {
-        case .volume: return .feature(.mixer)
         case .brightness, .keyboardLight: return .feature(.brightness)
         case .keepAwake: return .feature(.keepAwake)
-        case .microphone: return .feature(.micMute)
         case .screenshot: return .feature(.screenshot)
         case .recording: return .feature(.screenRecorder)
         case .commandBar: return .feature(.commandBar)
         case .scratchpad: return .feature(.scratchpad)
         case .panel: return .none
-        case .mixer: return .page(.mixer, feature: .mixer)
         case .speedTest: return .page(.system, feature: .monitorNetwork)
         case .music: return .page(.music, feature: nil)
         case .timer: return .page(.timer, feature: .notchTimer)
@@ -1359,12 +1348,9 @@ enum NotchControlItem: String, CaseIterable, Identifiable {
 
     func isAvailable(in defaults: UserDefaults = .standard) -> Bool {
         switch self {
-        case .volume: return AppFeature.mixer.isAvailable(in: defaults)
-        case .mixer: return AppFeature.mixer.isAvailable(in: defaults) && NotchSupport.modules(in: defaults).contains(.mixer)
         case .brightness: return AppFeature.brightness.isAvailable(in: defaults)
         case .keyboardLight: return AppFeature.brightness.isAvailable(in: defaults) && Self.keyboardLightIsSupported()
         case .keepAwake: return AppFeature.keepAwake.isAvailable(in: defaults)
-        case .microphone: return AppFeature.micMute.isAvailable(in: defaults)
         case .screenshot: return AppFeature.screenshot.isAvailable(in: defaults)
         case .recording: return AppFeature.screenRecorder.isAvailable(in: defaults)
         case .speedTest: return AppFeature.monitorNetwork.isAvailable(in: defaults) && NotchSupport.modules(in: defaults).contains(.system)
@@ -1446,7 +1432,6 @@ struct NotchQuickAccessConfiguration: Equatable, Codable {
         NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, action: .explore, side: .left),
         NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!, action: .module(.timer), side: .left),
         NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!, action: .settings, side: .right),
-        NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000004")!, action: .module(.mixer), side: .right),
         NotchQuickButton(id: UUID(uuidString: "00000000-0000-4000-8000-000000000005")!, action: .module(.music), side: .bottom),
     ])
     var actions: [NotchQuickAction] { buttons.compactMap(\.action) }
@@ -1621,11 +1606,10 @@ enum NotchQuickAccessLayout {
 }
 
 enum NotchEvent: String, CaseIterable {
-    case volume, brightness, battery, clipboard, capture, systemNotification, keyboardLight, timer, accessory, download, agents, track, microphone, watch, inputSource
+    case brightness, battery, clipboard, capture, systemNotification, keyboardLight, timer, accessory, download, agents, track, watch, inputSource
 
     var preferenceKey: String {
         switch self {
-        case .microphone: return DefaultsKey.notchMicrophone
         case .track: return DefaultsKey.notchTrackChange
         case .timer: return DefaultsKey.notchTimerEnabled
         case .watch: return DefaultsKey.notchWatchEnabled
@@ -1635,7 +1619,6 @@ enum NotchEvent: String, CaseIterable {
         case .systemNotification: return DefaultsKey.notchNotificationsEnabled
         case .keyboardLight: return DefaultsKey.notchKeyboardLight
         case .inputSource: return DefaultsKey.notchInputSource
-        case .volume: return DefaultsKey.notchVolume
         case .brightness: return DefaultsKey.notchBrightness
         case .battery: return DefaultsKey.notchBattery
         case .clipboard: return DefaultsKey.notchClipboard
@@ -1645,7 +1628,7 @@ enum NotchEvent: String, CaseIterable {
 
     var priority: Int {
         switch self {
-        case .volume, .brightness, .keyboardLight, .microphone, .inputSource: return 3
+        case .brightness, .keyboardLight, .inputSource: return 3
         case .capture, .timer, .watch: return 2
         case .battery, .systemNotification, .accessory, .agents: return 1
         case .clipboard, .download, .track: return 0
@@ -1654,7 +1637,7 @@ enum NotchEvent: String, CaseIterable {
 
     var duration: TimeInterval {
         switch self {
-        case .volume, .brightness, .keyboardLight, .microphone, .inputSource: return 1.6
+        case .brightness, .keyboardLight, .inputSource: return 1.6
         case .systemNotification, .track: return 3
         case .timer, .download, .watch: return 6
         case .agents: return 5
@@ -1904,7 +1887,7 @@ enum NotchSupport {
     }
 
     static func showsMusicVolume(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: DefaultsKey.notchMusicShowVolume) && AppFeature.mixer.isAvailable(in: defaults)
+        false
     }
 
     static func showsInCaptures(in defaults: UserDefaults = .standard) -> Bool {
@@ -2068,8 +2051,6 @@ enum NotchSupport {
             && modules(in: defaults).contains(.agents)
         case .systemNotification: return NotchNotificationSupport.isEnabled(in: defaults)
         case .keyboardLight: return AppFeature.brightness.isAvailable(in: defaults)
-        case .volume: return AppFeature.mixer.isAvailable(in: defaults)
-        case .microphone: return AppFeature.micMute.isAvailable(in: defaults)
         case .brightness:
             return AppFeature.brightness.isAvailable(in: defaults)
                 && defaults.bool(forKey: DefaultsKey.brightnessControlEnabled)
@@ -2820,7 +2801,7 @@ struct NotchGeometry: Equatable {
                 // Only the cards a person chose; a short set leaves a short island.
                 contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
             // Lists and previews fill the chosen content budget.
-            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch:
+            case .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch:
                 contentHeight = budget
             }
         }

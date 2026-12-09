@@ -188,7 +188,6 @@ enum RadialMenuProfilePreset: String, CaseIterable, Identifiable {
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.colorPicker.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.screenOCR.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.screenRecorder.rawValue),
-                RadialMenuItem(kind: .tool, payload: RadialMenuTool.micMute.rawValue),
                 RadialMenuItem(kind: .tool, payload: RadialMenuTool.scratchpad.rawValue),
             ]
         case .windowLayout:
@@ -344,10 +343,10 @@ private struct FailableRadialMenuItem: Decodable {
     }
 }
 
-/// CF-Menu tools a slice can trigger. Raw values persist inside the items
+/// ClankerBar tools a slice can trigger. Raw values persist inside the items
 /// blob; never rename them.
 enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
-    case screenshot, screenRecorder, colorPicker, screenOCR, micMute, clipboardHistory, quickLauncher,
+    case screenshot, screenRecorder, colorPicker, screenOCR, clipboardHistory, quickLauncher,
          cameraPreview, scratchpad, shelf, cleaner, uninstaller, appUpdates, cleaningMode, keepAwake
 
     var id: String { rawValue }
@@ -358,7 +357,6 @@ enum RadialMenuTool: String, Codable, CaseIterable, Identifiable {
         case .screenRecorder: return .screenRecorder
         case .colorPicker: return .colorPicker
         case .screenOCR: return .screenOCR
-        case .micMute: return .micMute
         case .clipboardHistory: return .clipboardHistory
         case .quickLauncher: return .quickLauncher
         case .cameraPreview: return .cameraPreview
@@ -491,7 +489,7 @@ enum RadialMenuMediaKey: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Now Playing opens CF-Menu's metadata card rather than posting a key.
+    /// Now Playing opens ClankerBar's metadata card rather than posting a key.
     var auxKeyType: Int32? {
         switch self {
         case .playPause: return 16

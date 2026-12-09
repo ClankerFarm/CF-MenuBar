@@ -292,7 +292,7 @@ private final class NotchAudioLevelReader {
         tapped = objects
         var tapID = AudioObjectID(0)
         guard let uuid = createPrivateAudioTap(.stereoMixdown, processes: objects as [NSNumber], deviceUID: nil,
-                                               name: "CF-Menu Island Levels", muteBehavior: .unmuted, id: &tapID)
+                                               name: "ClankerBar Island Levels", muteBehavior: .unmuted, id: &tapID)
         else { return false }
         self.tapID = tapID
         tapUID = uuid.uuidString
@@ -330,7 +330,7 @@ private final class NotchAudioLevelReader {
     private func buildPipeline() -> Bool {
         guard aggregateID == 0, tapID != 0, let hostUID = Self.hostDeviceUID() else { return false }
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "CF-Menu Island Levels",
+            kAudioAggregateDeviceNameKey: "ClankerBar Island Levels",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceMainSubDeviceKey: hostUID,
@@ -357,9 +357,9 @@ private final class NotchAudioLevelReader {
         let created = AudioDeviceCreateIOProcIDWithBlock(&ioProc, aggregateID, nil) { _, input, _, output, _ in
             // The device beneath the aggregate would otherwise play whatever
             // this memory last held.
-            MixerRender.silence(UnsafeMutableAudioBufferListPointer(output))
+            AudioTapRenderSupport.silence(UnsafeMutableAudioBufferListPointer(output))
             let inputBuffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-            guard let index = MixerRender.tapBufferIndex(in: inputBuffers, tapChannels: channels) else { return }
+            guard let index = AudioTapRenderSupport.tapBufferIndex(in: inputBuffers, tapChannels: channels) else { return }
             ring.write(inputBuffers[index])
         }
         guard created == noErr, let ioProc, AudioDeviceStart(aggregateID, ioProc) == noErr else {
@@ -598,7 +598,7 @@ private final class NotchAudioLevelReader {
     @available(macOS 14.4, *)
     private static func processObjects(for pid: pid_t) -> [AudioObjectID] {
         var objects: [AudioObjectID] = []
-        for object in AppVolumeMixer.audioProcessObjects() {
+        for object in AudioTapRenderSupport.audioProcessObjects() {
             var owner: pid_t = -1
             guard read(object, kAudioProcessPropertyPID, &owner), owner > 0,
                   owner == pid || ResponsibleProcess.regularAppOwnerPid(of: owner) == pid
@@ -672,7 +672,7 @@ private final class NotchAudioRing {
         defer { lock.unlock() }
         let channels = Int(buffer.mNumberChannels)
         guard channels > 0, let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { return }
-        let frames = MixerRender.frames(bytes: buffer.mDataByteSize, channels: buffer.mNumberChannels)
+        let frames = AudioTapRenderSupport.frames(bytes: buffer.mDataByteSize, channels: buffer.mNumberChannels)
         let scale = 1 / Float(channels)
         var loudest: Float = 0
         for frame in 0..<frames {

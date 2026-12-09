@@ -11,14 +11,12 @@ struct QuickLauncherView: View {
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var features = FeatureRuntime.shared
     @ObservedObject private var keepAwake = KeepAwakeManager.shared
-    @ObservedObject private var micMute = MicMuteService.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
     @State private var hoveredItem: QuickLauncherItem?
     @State private var draggingItem: QuickLauncherItem?
     /// Mirrors launcher.editingOptionsItem: the service owns it so Esc can
     /// close the card before leaving edit mode.
     private var optionsItem: QuickLauncherItem? { launcher.editingOptionsItem }
-    @AppStorage(DefaultsKey.micMuteMenuBarIndicator) private var micBadgeInMenuBar = false
     @AppStorage(DefaultsKey.colorPickerFormat) private var colorFormat = "hex"
     @AppStorage(DefaultsKey.colorPickerBareHex) private var colorBareHex = false
     @AppStorage(DefaultsKey.defaultDuration) private var defaultDuration = 0
@@ -244,7 +242,7 @@ struct QuickLauncherView: View {
         let index = launcher.visibleItems.firstIndex(of: item)
         let isSelected = !launcher.isEditing && index != nil && index == launcher.selectedIndex
         let isHovered = hoveredItem == item
-        let micWarning = item == .micMute ? (micMute.warning?.message ?? "") : ""
+        let micWarning = ""
 
         Button {
             if launcher.isEditing {
@@ -408,7 +406,7 @@ struct QuickLauncherView: View {
     /// change what the tile itself does.
     private func hasQuickOptions(_ item: QuickLauncherItem) -> Bool {
         switch item {
-        case .keepAwake, .micMute, .colorPicker, .clipboard: return true
+        case .keepAwake, .colorPicker, .clipboard: return true
         default: return false
         }
     }
@@ -449,8 +447,6 @@ struct QuickLauncherView: View {
                     Text(l10n.s.hours8).tag(480)
                     Text(l10n.s.indefinite).tag(0)
                 }
-            case .micMute:
-                Toggle(l10n.s.micMuteMenuBarToggle, isOn: $micBadgeInMenuBar)
             case .clipboard:
                 Toggle(FeatureStrings.clipboard(l10n.language).enable, isOn: $clipboardEnabled)
                     // Same sync the Settings toggle performs: writing the
@@ -501,7 +497,6 @@ struct QuickLauncherView: View {
         switch item {
         case .keepAwake: return l10n.s.keepAwakeTitle
         case .toggles: return FeatureStrings.quickToggles(l10n.language).pageTitle
-        case .micMute: return micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName
         case .screenOCR: return l10n.s.ocrName
         case .colorPicker: return l10n.s.colorPickerName
         case .clipboard: return FeatureStrings.clipboard(l10n.language).title
@@ -525,7 +520,6 @@ struct QuickLauncherView: View {
         switch item {
         case .keepAwake: return keepAwake.isActive ? "bolt.fill" : "bolt"
         case .toggles: return "togglepower"
-        case .micMute: return micMute.controlSymbol
         case .screenOCR: return "text.viewfinder"
         case .colorPicker: return "eyedropper"
         case .clipboard: return "doc.on.clipboard"
@@ -546,14 +540,12 @@ struct QuickLauncherView: View {
     private func isActive(_ item: QuickLauncherItem) -> Bool {
         switch item {
         case .keepAwake: return keepAwake.isActive
-        case .micMute: return micMute.isMuted
         case .screenRecorder: return recorder.isRecording
         default: return false
         }
     }
 
     private func iconColor(_ item: QuickLauncherItem) -> Color {
-        if item == .micMute, micMute.isMuted { return .red }
         if isActive(item) { return .accentColor }
         return .primary.opacity(0.85)
     }

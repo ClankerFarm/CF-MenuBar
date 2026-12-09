@@ -11,6 +11,7 @@ struct MouseSettings: View {
     @ObservedObject private var permissions = Permissions.shared
     @ObservedObject private var inverter = ScrollInverter.shared
     @ObservedObject private var smoothScroll = SmoothScrollService.shared
+    @ObservedObject private var scrollProfiles = ScrollProfileStore.shared
     @ObservedObject private var mouseNavigation = MouseNavigationService.shared
     @ObservedObject private var middleClick = MiddleClickService.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -27,16 +28,6 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.focusFollowsMouseDelay) private var focusFollowsMouseDelay =
         FocusFollowsMouseSupport.defaultDelayMilliseconds
     @AppStorage(DefaultsKey.smoothScrollEnabled) private var smoothScrollEnabled = false
-    @AppStorage(DefaultsKey.smoothScrollStepDistance) private var smoothScrollStep = SmoothScrollSupport.defaultStep
-    @AppStorage(DefaultsKey.smoothScrollSpeed) private var smoothScrollSpeed = SmoothScrollSupport.defaultSpeed
-    @AppStorage(DefaultsKey.smoothScrollDuration) private var smoothScrollDuration = SmoothScrollSupport.defaultDuration
-    @AppStorage(DefaultsKey.smoothScrollVertical) private var smoothScrollVertical = true
-    @AppStorage(DefaultsKey.smoothScrollHorizontal) private var smoothScrollHorizontal = true
-    @AppStorage(DefaultsKey.smoothScrollSimulateTrackpad) private var smoothScrollSimulateTrackpad = false
-    @AppStorage(DefaultsKey.smoothScrollNormalizeTiming) private var smoothScrollNormalizeTiming = false
-    @AppStorage(DefaultsKey.smoothScrollDashModifier) private var smoothScrollDashModifier = ScrollModifierKey.option.rawValue
-    @AppStorage(DefaultsKey.smoothScrollToggleModifier) private var smoothScrollToggleModifier = ScrollModifierKey.shift.rawValue
-    @AppStorage(DefaultsKey.smoothScrollBlockModifier) private var smoothScrollBlockModifier = ScrollModifierKey.command.rawValue
     @AppStorage(DefaultsKey.mouseAccelerationDisabled) private var mouseAccelerationDisabled = false
     @AppStorage(DefaultsKey.linearScrollEnabled) private var linearScrollEnabled = false
     @AppStorage(DefaultsKey.linearScrollLines) private var linearScrollLines =
@@ -55,6 +46,7 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.mouseClickDebounceWindowMs) private var mouseClickDebounceWindow =
         Defaults.defaultMouseClickDebounceWindowMs
     @State private var smoothScrollMoreOptionsExpanded = false
+    @State private var editingAppRule: ScrollAppRule?
 
     private var mouseClickDebounceText: MouseClickDebounceStrings {
         FeatureStrings.mouseClickDebounce(l10n.language)
@@ -382,42 +374,38 @@ struct MouseSettings: View {
                     }
             }
             if smoothScrollEnabled {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Smooth Vertical Scrolling", isOn: $scrollProfiles.globalProfile.smoothVertical)
+                    Toggle("Reverse Scroll Direction", isOn: $scrollProfiles.globalProfile.reverseVertical)
+
                     sliderRow("Step",
-                              value: smoothScrollStepBinding,
-                              range: SmoothScrollSupport.stepRange,
+                              value: $scrollProfiles.globalProfile.step,
+                              range: 10.0...100.0,
                               step: 0.5,
-                              readout: String(format: "%.2f", SmoothScrollSupport.sanitizedStep(smoothScrollStep)))
+                              readout: String(format: "%.2f", scrollProfiles.globalProfile.step))
                     sliderRow("Speed",
-                              value: smoothScrollSpeedBinding,
-                              range: SmoothScrollSupport.speedRange,
-                              step: 0.1,
-                              readout: String(format: "%.2f", SmoothScrollSupport.sanitizedSpeed(smoothScrollSpeed)))
-                    sliderRow("Duration",
-                              value: smoothScrollDurationBinding,
-                              range: SmoothScrollSupport.durationRange,
+                              value: $scrollProfiles.globalProfile.speed,
+                              range: 1.0...5.0,
                               step: 0.05,
-                              readout: String(format: "%.2f", SmoothScrollSupport.sanitizedDuration(smoothScrollDuration)))
-                    smoothScrollModifierPicker("Dash Key (5× Speed)", selection: $smoothScrollDashModifier)
-                    smoothScrollModifierPicker("Horizontal Scroll Key", selection: $smoothScrollToggleModifier)
-                    smoothScrollModifierPicker("Disable Smooth Key", selection: $smoothScrollBlockModifier)
+                              readout: String(format: "%.2f", scrollProfiles.globalProfile.speed))
+                    sliderRow("Duration",
+                              value: $scrollProfiles.globalProfile.duration,
+                              range: 1.0...5.0,
+                              step: 0.05,
+                              readout: String(format: "%.2f", scrollProfiles.globalProfile.duration))
+
+                    smoothScrollModifierPicker("Dash Key (5× Speed)", selection: $scrollProfiles.globalProfile.dashKey)
+                    smoothScrollModifierPicker("Horizontal Scroll Key", selection: $scrollProfiles.globalProfile.toggleKey)
+                    smoothScrollModifierPicker("Disable Smooth Key", selection: $scrollProfiles.globalProfile.blockKey)
+
                     DisclosureGroup(isExpanded: $smoothScrollMoreOptionsExpanded) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Toggle("Smooth Vertical Scrolling", isOn: $smoothScrollVertical)
-                            Toggle("Smooth Horizontal Scrolling", isOn: $smoothScrollHorizontal)
-                            Toggle("Simulate Trackpad", isOn: $smoothScrollSimulateTrackpad)
-                            Toggle("Normalize Frame Timing", isOn: $smoothScrollNormalizeTiming)
+                            Toggle("Smooth Horizontal Scrolling", isOn: $scrollProfiles.globalProfile.smoothHorizontal)
+                            Toggle("Reverse Horizontal Scrolling", isOn: $scrollProfiles.globalProfile.reverseHorizontal)
+                            Toggle("Simulate Trackpad", isOn: $scrollProfiles.globalProfile.simulateTrackpad)
+                            Toggle("Normalize Frame Timing", isOn: $scrollProfiles.normalizeTiming)
                             Button("Reset to Defaults") {
-                                smoothScrollStep = SmoothScrollSupport.defaultStep
-                                smoothScrollSpeed = SmoothScrollSupport.defaultSpeed
-                                smoothScrollDuration = SmoothScrollSupport.defaultDuration
-                                smoothScrollVertical = true
-                                smoothScrollHorizontal = true
-                                smoothScrollSimulateTrackpad = false
-                                smoothScrollNormalizeTiming = false
-                                smoothScrollDashModifier = ScrollModifierKey.option.rawValue
-                                smoothScrollToggleModifier = ScrollModifierKey.shift.rawValue
-                                smoothScrollBlockModifier = ScrollModifierKey.command.rawValue
+                                scrollProfiles.resetGlobalDefaults()
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -428,28 +416,117 @@ struct MouseSettings: View {
                         Text(mouseClickDebounceText.moreOptions)
                             .font(.subheadline.weight(.medium))
                     }
-                    MouseExceptionsList(scope: .smoothScroll)
+
+                    Divider().padding(.vertical, 2)
+
+                    smoothScrollApplicationsSection
                 }
                 .padding(.leading, settingsRowTextInset)
+                .sheet(item: $editingAppRule) { rule in
+                    SmoothScrollAppRuleEditor(rule: rule) { updated in
+                        scrollProfiles.updateRule(updated)
+                    }
+                }
             }
         }
     }
 
-    private func smoothScrollModifierPicker(_ title: String, selection: Binding<String>) -> some View {
-        let modifierStrings = FeatureStrings.quitProtection(l10n.language)
-        let binding = Binding<ScrollModifierKey>(
-            get: { ScrollModifierKey(storageValue: selection.wrappedValue) },
-            set: { selection.wrappedValue = $0.rawValue }
-        )
-        return HStack(spacing: 16) {
+    private var smoothScrollApplicationsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Applications")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Picker("", selection: $scrollProfiles.allowlistMode) {
+                    Text("Exception List").tag(false)
+                    Text("Allowlist").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 220)
+                Button("Add App") {
+                    chooseSmoothScrollApplication()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            Text(scrollProfiles.allowlistMode
+                 ? "Only applications listed below receive smooth scrolling (unless customized)."
+                 : "Applications listed below are excluded from smooth scrolling unless customized.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if scrollProfiles.appRules.isEmpty {
+                Text("No application rules added.")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 4)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(scrollProfiles.appRules) { rule in
+                        HStack(spacing: 10) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: rule.path))
+                                .resizable()
+                                .frame(width: 20, height: 20)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(rule.displayName)
+                                    .font(.subheadline)
+                                    .lineLimit(1)
+                                Text(rule.inherit ? (scrollProfiles.allowlistMode ? "Inherit (Enabled)" : "Inherit (Excluded)") : "Custom Profile")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Toggle("Inherit", isOn: Binding(
+                                get: { rule.inherit },
+                                set: { newValue in
+                                    var updated = rule
+                                    updated.inherit = newValue
+                                    scrollProfiles.updateRule(updated)
+                                }
+                            ))
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                            if !rule.inherit {
+                                Button("Configure") {
+                                    editingAppRule = rule
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                            Button(role: .destructive) {
+                                scrollProfiles.removeApplication(path: rule.path)
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chooseSmoothScrollApplication() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        if panel.runModal() == .OK, let url = panel.url {
+            scrollProfiles.addApplication(url: url)
+        }
+    }
+
+    private func smoothScrollModifierPicker(_ title: String, selection: Binding<ScrollModifierKey>) -> some View {
+        HStack(spacing: 16) {
             Text(title)
                 .frame(width: 180, alignment: .leading)
-            Picker("", selection: binding) {
-                Text(l10n.s.shortcutNone).tag(ScrollModifierKey.none)
-                Text("⌥ \(modifierStrings.optionKey)").tag(ScrollModifierKey.option)
-                Text("⇧ \(modifierStrings.shiftKey)").tag(ScrollModifierKey.shift)
-                Text("⌃ \(modifierStrings.controlKey)").tag(ScrollModifierKey.control)
-                Text("⌘ \(l10n.s.scrollHorizontalCommandKey)").tag(ScrollModifierKey.command)
+            Picker("", selection: selection) {
+                ForEach(ScrollModifierKey.allCases) { key in
+                    Text(key.label).tag(key)
+                }
             }
             .pickerStyle(.menu)
             .frame(maxWidth: .infinity)
@@ -709,27 +786,6 @@ struct MouseSettings: View {
         pinchZoomEnabled && ScrollZoomModifier(storageValue: pinchZoomModifier) != .none
     }
 
-    private var smoothScrollStepBinding: Binding<Double> {
-        Binding(
-            get: { SmoothScrollSupport.sanitizedStep(smoothScrollStep) },
-            set: { smoothScrollStep = SmoothScrollSupport.sanitizedStep($0) }
-        )
-    }
-
-    private var smoothScrollSpeedBinding: Binding<Double> {
-        Binding(
-            get: { SmoothScrollSupport.sanitizedSpeed(smoothScrollSpeed) },
-            set: { smoothScrollSpeed = SmoothScrollSupport.sanitizedSpeed($0) }
-        )
-    }
-
-    private var smoothScrollDurationBinding: Binding<Double> {
-        Binding(
-            get: { SmoothScrollSupport.sanitizedDuration(smoothScrollDuration) },
-            set: { smoothScrollDuration = SmoothScrollSupport.sanitizedDuration($0) }
-        )
-    }
-
     private var linearScrollLinesBinding: Binding<Double> {
         Binding(
             get: { Double(ScrollWheelSupport.sanitizedLinesPerNotch(linearScrollLines)) },
@@ -762,5 +818,86 @@ struct MouseSettings: View {
                 MouseClickDebounceService.shared.syncWithPreferences()
             }
         )
+    }
+}
+
+private struct SmoothScrollAppRuleEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var rule: ScrollAppRule
+    let onSave: (ScrollAppRule) -> Void
+
+    init(rule: ScrollAppRule, onSave: @escaping (ScrollAppRule) -> Void) {
+        _rule = State(initialValue: rule)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: rule.path))
+                    .resizable()
+                    .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rule.displayName).font(.headline)
+                    Text(rule.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Smooth Vertical Scrolling", isOn: $rule.profile.smoothVertical)
+                Toggle("Smooth Horizontal Scrolling", isOn: $rule.profile.smoothHorizontal)
+                Toggle("Reverse Vertical Direction", isOn: $rule.profile.reverseVertical)
+                Toggle("Reverse Horizontal Direction", isOn: $rule.profile.reverseHorizontal)
+                Toggle("Simulate Trackpad", isOn: $rule.profile.simulateTrackpad)
+
+                sliderRow("Step", value: $rule.profile.step, range: 10.0...100.0, step: 0.5)
+                sliderRow("Speed", value: $rule.profile.speed, range: 1.0...5.0, step: 0.05)
+                sliderRow("Duration", value: $rule.profile.duration, range: 1.0...5.0, step: 0.05)
+
+                modifierRow("Dash Key (5× Speed)", selection: $rule.profile.dashKey)
+                modifierRow("Horizontal Scroll Key", selection: $rule.profile.toggleKey)
+                modifierRow("Disable Smooth Key", selection: $rule.profile.blockKey)
+            }
+
+            HStack {
+                Button("Reset to Defaults") {
+                    rule.profile = .default
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button("Save") {
+                    onSave(rule)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
+        HStack {
+            Text(title).frame(width: 90, alignment: .leading)
+            Slider(value: value, in: range, step: step)
+            Text(String(format: "%.2f", value.wrappedValue))
+                .monospacedDigit()
+                .frame(width: 52, alignment: .trailing)
+        }
+    }
+
+    private func modifierRow(_ title: String, selection: Binding<ScrollModifierKey>) -> some View {
+        HStack {
+            Text(title).frame(width: 160, alignment: .leading)
+            Picker("", selection: selection) {
+                ForEach(ScrollModifierKey.allCases) { key in
+                    Text(key.label).tag(key)
+                }
+            }
+            .pickerStyle(.menu)
+        }
     }
 }

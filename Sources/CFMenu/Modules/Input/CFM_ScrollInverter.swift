@@ -248,6 +248,9 @@ final class ScrollInverter: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
         guard type == .scrollWheel else { return Unmanaged.passUnretained(event) }
+        guard !SmoothScrollService.shared.isRunning else {
+            return Unmanaged.passUnretained(event)
+        }
         // A remote screen posts its scroll below the HID stage, already
         // turned and paced the controlling computer's way, trackpad
         // included. A HID tap never saw it, and neither does this one.

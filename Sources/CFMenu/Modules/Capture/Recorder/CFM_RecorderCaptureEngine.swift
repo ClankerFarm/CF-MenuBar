@@ -56,7 +56,7 @@ final class RecorderCaptureEngine: NSObject {
 
     // MARK: - Lifecycle
 
-    /// Builds the filter and starts the stream. Existing ordinary CF-Menu
+    /// Builds the filter and starts the stream. Existing ordinary ClankerBar
     /// windows remain recordable, while new app chrome stays excluded.
     func start(region: RecorderSupport.Region?,
                frameRate: Int,

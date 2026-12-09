@@ -484,7 +484,6 @@ struct FeatureHubSettings: View {
         case .windowsDock: return hub.groupWindowsDock
         case .mouseKeyboard: return hub.groupMouseKeyboard
         case .clipboardFiles: return hub.groupClipboardFiles
-        case .sound: return hub.groupSound
         case .energyDisplay: return hub.groupEnergyDisplay
         case .tools: return hub.groupTools
         case .dynamicIsland: return FeatureStrings.notch(l10n.language).title
@@ -631,7 +630,6 @@ private extension FeatureGroup {
         case .windowsDock: return "macwindow.on.rectangle"
         case .mouseKeyboard: return "computermouse"
         case .clipboardFiles: return "doc.on.clipboard"
-        case .sound: return "speaker.wave.2.fill"
         case .energyDisplay: return "bolt.fill"
         case .tools: return "wrench.and.screwdriver.fill"
         case .dynamicIsland: return AppFeature.notch.symbolName
@@ -988,11 +986,6 @@ struct PermissionsPortalSections: View {
         case .automationFinder: return automationStatus(.finder)
         case .automationPlayback: return .unknown
         case .audioCapture:
-            // No public check exists for system audio capture; the mixer
-            // reports a failed tap, which is the one readable signal.
-            if AppFeature.mixer.isAvailable, AppVolumeMixer.shared.needsPermission {
-                return .missing
-            }
             return .unknown
         case .microphone:
             switch permissions.microphone {
@@ -1226,11 +1219,6 @@ extension AppFeature {
         case .urlCleaner: return s.urlCleanerName
         case .diskImageInstaller:
             return FeatureStrings.diskImageInstaller(language).title
-        case .mixer: return s.mixerSection
-        case .soundOutputSwitcher: return s.soundOutputSwitcherTitle
-        case .audioPriority: return hub.titleAudioPriority
-        case .micMute: return s.micMuteName
-        case .musicBlock: return hub.titleMusicBlock
         case .keepAwake: return s.keepAwakeTitle
         case .brightness: return FeatureStrings.brightness(language).pageTitle
         case .extraBrightness: return s.extraBrightnessName
@@ -1313,11 +1301,6 @@ extension AppFeature {
         case .urlCleaner: return hub.descURLCleaner
         case .diskImageInstaller:
             return FeatureStrings.diskImageInstaller(L10n.shared.language).hubDescription
-        case .mixer: return hub.descMixer
-        case .soundOutputSwitcher: return hub.descSoundOutputSwitcher
-        case .audioPriority: return hub.descAudioPriority
-        case .micMute: return hub.descMicMute
-        case .musicBlock: return hub.descMusicBlock
         case .keepAwake: return hub.descKeepAwake
         case .brightness: return FeatureStrings.brightness(L10n.shared.language).hubDescription
         case .extraBrightness: return hub.descExtraBrightness

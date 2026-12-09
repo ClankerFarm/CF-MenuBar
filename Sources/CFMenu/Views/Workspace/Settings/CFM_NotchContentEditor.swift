@@ -160,7 +160,6 @@ struct NotchPagePreview: View {
         case .downloads: NotchDownloadsView(size: size)
         case .calendar: NotchCalendarView(size: size)
         case .controls: NotchControlsView(service: notch, size: size)
-        case .mixer: NotchMixerView(size: size)
         case .music: NotchMusicView(size: size, extrasHeight: notch.geometry.musicExtrasHeight)
         case .clipboard: NotchClipboardView(service: notch, size: size)
         case .captures:
@@ -391,7 +390,6 @@ extension NotchModule {
     var settingsTint: Color {
         switch self {
         case .controls: return .blue
-        case .mixer: return .purple
         case .music: return .pink
         case .clipboard: return .brown
         case .captures: return .indigo

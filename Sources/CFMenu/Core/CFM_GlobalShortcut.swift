@@ -720,13 +720,11 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
     case switcherWindow
     case switcherAllWindows
     case clipboard
-    case soundOutputSwitcher
     case pastePlain
     case finderRename
     case colorPicker
     case screenOCR
     case screenQR
-    case micMute
     case quitAll
     case quitAllExceptFront
     case quickLauncher
@@ -761,13 +759,11 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .switcherWindow: return DefaultsKey.switcherWindowShortcut
         case .switcherAllWindows: return DefaultsKey.switcherAllWindowsShortcut
         case .clipboard: return DefaultsKey.clipboardHistoryShortcut
-        case .soundOutputSwitcher: return DefaultsKey.soundOutputSwitcherShortcut
         case .pastePlain: return DefaultsKey.pastePlainShortcut
         case .finderRename: return DefaultsKey.finderRenameShortcut
         case .colorPicker: return DefaultsKey.colorPickerShortcut
         case .screenOCR: return DefaultsKey.screenOCRShortcut
         case .screenQR: return DefaultsKey.screenQRShortcut
-        case .micMute: return DefaultsKey.micMuteShortcut
         case .quitAll: return DefaultsKey.quitAppsShortcut
         case .quitAllExceptFront: return DefaultsKey.quitAppsExceptFrontShortcut
         case .quickLauncher: return DefaultsKey.quickLauncherShortcut
@@ -802,13 +798,11 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .switcherWindow: return .switcherWindowDefault
         case .switcherAllWindows: return .switcherAllWindowsDefault
         case .clipboard: return .clipboardDefault
-        case .soundOutputSwitcher: return .soundOutputSwitcherDefault
         case .pastePlain: return .pastePlainDefault
         case .finderRename: return .finderRenameDefault
         case .colorPicker: return .colorPickerDefault
         case .screenOCR: return .screenOCRDefault
         case .screenQR: return .screenQRDefault
-        case .micMute: return .micMuteDefault
         case .quitAll: return .quitAllDefault
         case .quitAllExceptFront: return .quitAllExceptFrontDefault
         case .quickLauncher: return .quickLauncherDefault
@@ -880,13 +874,11 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .switcherWindow: return strings.switcherShortcutHintWindows
         case .switcherAllWindows: return FeatureStrings.switcherShortcuts(L10n.shared.language).allWindows
         case .clipboard: return FeatureStrings.clipboard(L10n.shared.language).title
-        case .soundOutputSwitcher: return strings.soundOutputSwitcherTitle
         case .pastePlain: return strings.pastePlainName
         case .finderRename: return FeatureStrings.finderRename(L10n.shared.language).hubTitle
         case .colorPicker: return strings.colorPickerName
         case .screenOCR: return strings.ocrName
         case .screenQR: return strings.qrScanName
-        case .micMute: return strings.micMuteName
         case .quitAll: return FeatureStrings.quickToggles(L10n.shared.language).quitAllTitle
         case .quitAllExceptFront:
             return FeatureStrings.quickToggles(L10n.shared.language).quitOthersTitle
@@ -958,13 +950,11 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
             return [DefaultsKey.switcherEnabled, DefaultsKey.switcherAllWindowsShortcutEnabled]
         case .clipboard: return [DefaultsKey.clipboardHistoryEnabled,
                                  DefaultsKey.clipboardHistoryShortcutEnabled]
-        case .soundOutputSwitcher: return [DefaultsKey.soundOutputSwitcherEnabled]
         case .pastePlain: return [DefaultsKey.pastePlainEnabled]
         case .finderRename: return [DefaultsKey.finderRenameEnabled]
         case .colorPicker: return [DefaultsKey.colorPickerShortcutEnabled]
         case .screenOCR: return [DefaultsKey.screenOCRShortcutEnabled]
         case .screenQR: return [DefaultsKey.screenQRShortcutEnabled]
-        case .micMute: return [DefaultsKey.micMuteShortcutEnabled]
         case .quitAll: return [DefaultsKey.quitAppsShortcutEnabled]
         case .quitAllExceptFront: return [DefaultsKey.quitAppsExceptFrontShortcutEnabled]
         case .quickLauncher: return [DefaultsKey.quickLauncherShortcutEnabled]
@@ -1000,12 +990,10 @@ enum GlobalShortcutRole: CaseIterable, Identifiable {
         case .shelf: return .shelf
         case .switcher, .switcherWindow, .switcherAllWindows: return .switcher
         case .clipboard: return .clipboardHistory
-        case .soundOutputSwitcher: return .soundOutputSwitcher
         case .pastePlain: return .pastePlain
         case .finderRename: return .finderRename
         case .colorPicker: return .colorPicker
-        case .screenOCR, .screenQR: return .screenOCR
-        case .micMute: return .micMute
+        case .screenQR, .screenOCR: return .screenOCR
         case .quitAll, .quitAllExceptFront: return .quitApps
         case .quickLauncher: return .quickLauncher
         case .screenshot, .screenshotScrolling, .screenshotFullScreen, .screenshotLastCapture, .recentCaptures,

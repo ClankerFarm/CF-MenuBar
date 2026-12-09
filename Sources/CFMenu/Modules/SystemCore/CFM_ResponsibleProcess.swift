@@ -41,13 +41,30 @@ enum ResponsibleProcess {
     /// Audio attribution prefers a regular app playing its own sound over
     /// its launcher. Use the real pid that was checked; the workspace can
     /// report -1 for Steam or Device Hub even when found by their real pid.
+    private static let owningAppSearchDepth = 12
+
     static func regularAppOwnerPid(of pid: pid_t, preferProcessItself: Bool = true) -> pid_t? {
-        MixerRoutingSupport.regularAppOwnerPid(
-            of: pid,
-            responsiblePid: owner(of: pid),
-            preferProcessItself: preferProcessItself,
-            isRegularApp: { NSRunningApplication(processIdentifier: $0)?.activationPolicy == .regular },
-            parentPid: parent(of:))
+        let isRegularApp: (pid_t) -> Bool = {
+            NSRunningApplication(processIdentifier: $0)?.activationPolicy == .regular
+        }
+        guard pid > 0 else { return nil }
+        if preferProcessItself && isRegularApp(pid) { return pid }
+        let responsiblePid = owner(of: pid)
+        return owningRegularAppPid(responsiblePid: responsiblePid, isRegularApp: isRegularApp)
+            ?? (responsiblePid != pid ? owningRegularAppPid(responsiblePid: pid, isRegularApp: isRegularApp) : nil)
+    }
+
+    private static func owningRegularAppPid(responsiblePid: pid_t,
+                                            isRegularApp: (pid_t) -> Bool) -> pid_t? {
+        guard responsiblePid > 0 else { return nil }
+        if isRegularApp(responsiblePid) { return responsiblePid }
+        var current = responsiblePid
+        for _ in 0..<owningAppSearchDepth {
+            current = parent(of: current)
+            guard current > 1 else { return nil }
+            if isRegularApp(current) { return current }
+        }
+        return nil
     }
 
     private static func parent(of pid: pid_t) -> pid_t {

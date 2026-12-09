@@ -117,7 +117,6 @@ private extension PanelSectionID {
         switch self {
         case .keepAwake: return text.sectionKeepAwake
         case .brightness: return text.sectionDisplays
-        case .mixer: return text.sectionMixer
         case .system: return text.sectionSystem
         case .network: return text.sectionNetwork
         case .disk: return text.sectionDisks

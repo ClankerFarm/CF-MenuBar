@@ -497,7 +497,7 @@ final class SpacesOrderHold {
                     watch(isWanted)
                 }
             }
-            Self.log.info("Space rearranging was turned back on outside CF-Menu; fixed order turned off")
+            Self.log.info("Space rearranging was turned back on outside ClankerBar; fixed order turned off")
         }
     }
 

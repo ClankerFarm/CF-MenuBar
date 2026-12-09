@@ -17,9 +17,6 @@ enum SettingsPage: Hashable {
 /// be added but never renamed.
 enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case panelConfiguration
-    case mixer
-    case audioPriority
-    case musicBlocking
     case keepAwake
     case brightness
     case extraBrightness
@@ -53,20 +50,17 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case colorPicker
     case screenOCR
     case screenQR
-    case micMute
     case cameraPreview
     case wallpaper
     case scratchpad
     case cleaningMode
-    case soundOutputSwitcher
     case keyboardBrightnessShortcuts
     case monitorAlerts
     case windowMaximizer
 
     var page: SettingsPage {
         switch self {
-        case .panelConfiguration, .mixer, .audioPriority, .musicBlocking,
-             .soundOutputSwitcher:
+        case .panelConfiguration:
             return .general
         case .keepAwake, .brightness, .extraBrightness, .bluetoothSleep: return .energy
         case .scrollDirection, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed, .mouseAcceleration, .mouseNavigation, .mouseButtonShortcuts,
@@ -76,7 +70,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .dock, .dockClick, .spacesOrder: return .dock
         case .finderCutPaste, .finderRename, .finderNewFile: return .cutPaste
         case .clipboardHistory, .pastePlain: return .clipboard
-        case .quickLauncher, .quickToggles, .quitApps, .micMute, .cameraPreview, .wallpaper, .scratchpad,
+        case .quickLauncher, .quickToggles, .quitApps, .cameraPreview, .wallpaper, .scratchpad,
              .cleaningMode:
             return .quickTools
         case .screenshot, .screenshotScrolling, .screenRecorder, .colorPicker, .screenOCR, .screenQR:
@@ -375,17 +369,6 @@ extension AppFeature {
         case .urlCleaner: return FeatureSettingsDestination(.urlCleaner)
         case .diskImageInstaller: return FeatureSettingsDestination(.features)
 
-        case .mixer:
-            return FeatureSettingsDestination(.general, sectionAnchor: .mixer)
-        case .soundOutputSwitcher:
-            return FeatureSettingsDestination(.general, sectionAnchor: .soundOutputSwitcher)
-        case .audioPriority:
-            return FeatureSettingsDestination(.general, sectionAnchor: .audioPriority)
-        case .micMute:
-            return FeatureSettingsDestination(.quickTools, sectionAnchor: .micMute)
-        case .musicBlock:
-            return FeatureSettingsDestination(.general, sectionAnchor: .musicBlocking)
-
         case .keepAwake:
             return FeatureSettingsDestination(.energy, sectionAnchor: .keepAwake)
         case .brightness:
@@ -470,7 +453,7 @@ enum FeatureVisibilitySupport {
         case .cutPaste: return [.finderCutPaste, .finderRename, .finderNewFile]
         case .shelf: return [.shelf]
         case .media: return [.mediaTools]
-        case .quickTools: return [.quickLauncher, .quickToggles, .quitApps, .micMute,
+        case .quickTools: return [.quickLauncher, .quickToggles, .quitApps,
                                   .cameraPreview, .wallpaper, .scratchpad, .cleaningMode]
         case .urlCleaner: return [.urlCleaner]
         case .cleaner: return [.cleaner]

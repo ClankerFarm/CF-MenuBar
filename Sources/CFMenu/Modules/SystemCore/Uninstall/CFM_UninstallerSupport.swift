@@ -45,7 +45,7 @@ enum UninstallerSupport {
         case sharedIdentifier
         /// Shipped inside another app, which needs it.
         case insideAnotherApp
-        /// CF-Menu itself, which removes itself from Advanced settings.
+        /// ClankerBar itself, which removes itself from Advanced settings.
         case thisApp
         /// A link to an app kept somewhere else, never its destination.
         case link
@@ -720,6 +720,14 @@ enum UninstallerSupport {
             kind: .support, extraChildDepth: 2, crashReporter: false,
             readsContainerMetadata: false, allowsNameMatches: true,
             requiresSignedGroup: false))
+        let cachesRoot = userLibrary.appendingPathComponent("Caches", isDirectory: true)
+        for subdir in UninstallerAppRules.sdkCacheSubdirectories {
+            result.append(SearchFolder(
+                url: cachesRoot.appendingPathComponent(subdir, isDirectory: true),
+                kind: .caches, extraChildDepth: 0, crashReporter: false,
+                readsContainerMetadata: false, allowsNameMatches: false,
+                requiresSignedGroup: false))
+        }
         return result
     }
 
@@ -899,7 +907,7 @@ enum UninstallerSupport {
         }
     }
 
-    /// CF-Menu's own identifiers, among the protected ones.
+    /// ClankerBar's own identifiers, among the protected ones.
     private static func isOwnBundleID(_ id: String) -> Bool {
         let lowered = id.lowercased()
         return lowered == "com.clankerfarm.cfmenu" || lowered.hasPrefix("com.clankerfarm.cfmenu.")

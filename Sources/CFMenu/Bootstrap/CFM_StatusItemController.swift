@@ -213,12 +213,6 @@ final class StatusItemController {
             .sink { [weak self] _ in self?.updateIconAppearance() }
             .store(in: &cancellables)
 
-        let micMute = MicMuteService.shared
-        micMute.$isMuted.combineLatest(micMute.$warning)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refresh() }
-            .store(in: &cancellables)
-
         let awake = KeepAwakeManager.shared
         awake.$endDate.combineLatest(awake.$activeAutomationConditions, awake.$waitingForPower)
             .removeDuplicates { $0 == $1 }
@@ -343,8 +337,7 @@ final class StatusItemController {
     }
 
     private var currentMicBadgeActive: Bool {
-        MicMuteService.shared.isMuted
-            && UserDefaults.standard.bool(forKey: DefaultsKey.micMuteMenuBarIndicator)
+        false
     }
 
     private var renderedMicBadgeActive: Bool {
@@ -689,9 +682,6 @@ final class StatusItemController {
             }
         } else {
             toolTip = strings.statusIdleTooltip
-        }
-        if UserDefaults.standard.bool(forKey: DefaultsKey.micMuteMenuBarIndicator), let warning = MicMuteService.shared.warning {
-            toolTip += "\n" + warning.message
         }
         if button.toolTip != toolTip {
             button.toolTip = toolTip

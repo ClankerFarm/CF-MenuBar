@@ -10,14 +10,14 @@ echo "▸ Checking repository hygiene…"
 import os, re, sys
 
 root = "."
-bad_pat = re.compile(r"vorss|3D485NHW29|Pedro\s+Gomes|\bCaldis\b|com\.caldis", re.I)
+bad_pat = re.compile(r"vorss|3D485NHW29|Pedro\s+Gomes|\bCaldis\b|com\.caldis|Pearcleaner|alienator88|CF-MenuBar", re.I)
 url_pat = re.compile(r"https?://[^\s\"'\''\)>\]`]+")
 
 allowed_url_prefixes = (
-    "https://github.com/ClankerFarm/CF-MenuBar",
-    "https://api.github.com/repos/ClankerFarm/CF-MenuBar",
+    "https://github.com/ClankerFarm/ClankerBar",
+    "https://api.github.com/repos/ClankerFarm/ClankerBar",
     "https://api.github.com/repos/\\(repository",
-    "https://raw.githubusercontent.com/ClankerFarm/CF-MenuBar/",
+    "https://raw.githubusercontent.com/ClankerFarm/ClankerBar/",
     "https://speed.cloudflare.com",
     "https://lrclib.net/",
     "https://musicbrainz.org/",
@@ -59,9 +59,9 @@ if errors:
 print("✓ Repository checks passed.")
 PY
 
-echo "▸ Building CF-Menu…"
+echo "▸ Building ClankerBar…"
 ./build.sh
 
 echo "▸ Verifying signed bundle…"
-codesign --verify --deep --strict "build/stage/CF-Menu.app"
-echo "✓ CF-Menu.app verified."
+codesign --verify --deep --strict "build/stage/ClankerBar.app"
+echo "✓ ClankerBar.app verified."

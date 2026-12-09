@@ -14,7 +14,7 @@ import Foundation
 enum LaunchAtLoginSupport {
     /// Settings keeps its view alive when the window closes, so onAppear
     /// alone cannot refresh a choice made in System Settings.
-    static let settingsRefreshRequested = Notification.Name("CF-Menu.launchAtLoginSettingsRefreshRequested")
+    static let settingsRefreshRequested = Notification.Name("ClankerBar.launchAtLoginSettingsRefreshRequested")
 
     /// What the system holds for this app. `needsApproval` is a registration
     /// that exists but is not allowed to run. Background permission can block

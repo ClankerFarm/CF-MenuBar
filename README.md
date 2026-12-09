@@ -1,21 +1,22 @@
-# CF-Menu
+# ClankerBar
 
 A macOS menu bar utility built by ClankerFarm for macOS 14+ (Apple Silicon).
 
 ## Features
 
-- System monitor (CPU, memory, disk, network, speed test, sensors, fan control)
-- Audio mixer, AirPlay routing, and Dynamic Island / notch media controls with lyrics lookup
+- System monitor (CPU, memory, disk, network, speed test, sensors)
+- Dynamic Island / notch media controls with lyrics lookup and live equalizer
+- Smooth scrolling with per-app profiles and mouse/trackpad enhancements
 - Window management, switcher, shelf, command bar, radial menu, and Finder helpers
 - Local screenshot & screen recording capture/editor, clipboard history, snippets, keep-awake, Homebrew manager, and cleaner/uninstaller
 
 ## Building & Packaging
 
 ```bash
-# Run checks and build CF-Menu.app
+# Run checks and build ClankerBar.app
 ./ci.sh
 
-# Package dist/CF-Menu-<version>.dmg
+# Package dist/ClankerBar-<version>.dmg
 ./Tools/make-dmg.sh
 ```
 

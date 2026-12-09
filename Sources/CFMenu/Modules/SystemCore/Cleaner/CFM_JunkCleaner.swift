@@ -404,6 +404,11 @@ final class JunkCleaner: ObservableObject {
 
     private static func hasLivingLeftoverOwner(_ owner: String, at url: URL, installed: Set<String>) -> Bool {
         if hasLivingOwner(owner, installed: installed) { return true }
+        let activeRuleTokens = UninstallerAppRules.activeIncludeTokens(forInstalledBundleIDs: installed)
+        let entryToken = UninstallerSupport.normalizedToken(url.lastPathComponent)
+        if !entryToken.isEmpty && activeRuleTokens.contains(where: { UninstallerSupport.normalizedToken($0) == entryToken }) {
+            return true
+        }
         let isSupportEntry = [NSHomeDirectory() + "/Library", systemLibrary].contains { library in
             let support = URL(fileURLWithPath: library + "/Application Support", isDirectory: true)
             return CleanerSupport.isDirectChild(url, of: support)

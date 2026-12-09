@@ -67,7 +67,6 @@ struct NotchQuickAccessView: View {
     let backdrop: NotchBackdropPresentation
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var awake = KeepAwakeManager.shared
-    @ObservedObject private var microphone = MicMuteService.shared
     @ObservedObject private var recorder = ScreenRecorderService.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -114,7 +113,6 @@ struct NotchQuickAccessView: View {
             if action == .explore { return service.showingSections }
             if action == .pin { return service.pinned }
             if action == .control(.keepAwake) { return awake.isActive }
-            if action == .control(.microphone) { return microphone.isMuted }
             if action == .control(.recording) { return recorder.isRecording }
             if case .module(let module) = action {
                 return !service.showingSections && !service.showingAppPanel && service.selected == module
@@ -128,15 +126,12 @@ struct NotchQuickAccessView: View {
         case .pin:
             actionTitle = service.pinned ? FeatureStrings.notch(l10n.language).unpin : FeatureStrings.notch(l10n.language).pin
             if service.pinned { symbol = "pin.fill" }
-        case .control(.microphone):
-            actionTitle = microphone.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName
-            symbol = microphone.controlSymbol
         case .control(.keepAwake) where awake.isActive: symbol = "cup.and.saucer.fill"
         case .control(.recording) where recorder.isRecording: symbol = "stop.circle.fill"
         default: break
         }
         let title = isBack ? l10n.s.obBack : button.label.isEmpty ? actionTitle : button.label
-        let warning = action == .control(.microphone) ? microphone.warning?.message : nil
+        let warning: String? = nil
         return Button {
             service.activateQuickAction(action)
         } label: {

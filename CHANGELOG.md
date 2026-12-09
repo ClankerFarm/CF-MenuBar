@@ -1,6 +1,10 @@
 # Changelog
 
-All notable changes to `CF-Menu` will be documented in this file.
+All notable changes to `ClankerBar` will be documented in this file.
+
+## [0.3.0] - 2026-12-09
+
+- Renamed to ClankerBar, updated smooth scrolling and cleanup tools, and removed redundant features.
 
 ## [0.2.0] - 2026-12-09
 
@@ -8,8 +12,8 @@ All notable changes to `CF-Menu` will be documented in this file.
 
 ## [0.1] - 2026-12-09
 
-- Initial v0.1 release of `CF-Menu` for macOS 14+ (Apple Silicon).
-- Menu bar control center with system monitor, audio mixer, AirPlay routing, and Dynamic Island / notch media controls.
+- Initial v0.1 release for macOS 14+ (Apple Silicon).
+- Menu bar control center with system monitor and Dynamic Island / notch media controls.
 - Window management, switcher, shelf, command bar, radial menu, clipboard history, snippets, keep-awake, Homebrew manager, and Finder helpers.
 - Local screenshot and screen recording capture and editor with GIF export.
-- In-app updater backed by GitHub Releases (`ClankerFarm/CF-MenuBar`).
+- In-app updater backed by GitHub Releases (`ClankerFarm/ClankerBar`).

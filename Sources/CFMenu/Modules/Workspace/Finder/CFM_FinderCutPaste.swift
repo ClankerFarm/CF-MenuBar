@@ -166,7 +166,7 @@ final class FinderCutPaste: ObservableObject {
             shouldStopTapThread = false
             pendingTapRestart = false
             let thread = Thread { [weak self] in self?.runEventTap() }
-            thread.name = "CF-Menu File Shortcuts"
+            thread.name = "ClankerBar File Shortcuts"
             thread.qualityOfService = .userInteractive
             tapThread = thread
             return thread

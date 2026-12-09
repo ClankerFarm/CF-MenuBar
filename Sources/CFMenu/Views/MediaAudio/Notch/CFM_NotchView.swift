@@ -469,9 +469,6 @@ struct NotchView: View {
         case .clipboard:
             // A complete card with its action row; the search is in the top row.
             size.height = max(size.height, NotchLayout.clipboardCardHeight)
-        case .mixer:
-            // Shorten the tracks before pushing mute and level controls offscreen.
-            size.height = max(size.height, NotchLayout.mixerMinimumHeight)
         case .music:
             size.height = max(size.height, NotchLayout.musicPlayerHeight(band: service.expandedGeometry.musicBandHeight,
                                                                          playing: music.playback != nil,
@@ -495,7 +492,7 @@ struct NotchView: View {
 
     private var headerFeedback: NotchNotice? {
         guard let notice = service.notice, notice.level != nil,
-              [.volume, .brightness, .keyboardLight].contains(notice.event) else { return nil }
+              [.brightness, .keyboardLight].contains(notice.event) else { return nil }
         // The home page shows its levels in the top row, or just below it,
         // where they already move with the key; a reading over one would only
         // repeat it. A level key's event shares its name with the level it moves.
@@ -558,7 +555,6 @@ struct NotchView: View {
             case .downloads: NotchDownloadsView(size: pageSize)
             case .calendar: NotchCalendarView(size: pageSize)
             case .controls: NotchControlsView(service: service, size: pageSize)
-            case .mixer: NotchMixerView(size: pageSize)
             case .music: NotchMusicView(size: pageSize, extrasHeight: service.geometry.musicExtrasHeight)
             case .clipboard: NotchClipboardView(service: service, size: pageSize)
             case .captures:
@@ -795,7 +791,6 @@ extension NotchModule: PanelOrderItem {
         case .downloads: return FeatureStrings.notchFiles(language).downloadsTitle
         case .calendar: return FeatureStrings.notchCalendar(language).title
         case .controls: return FeatureStrings.notch(language).controls
-        case .mixer: return Strings.localized(language).mixerSection
         case .music: return FeatureStrings.radialMenu(language).mediaNowPlaying
         case .clipboard: return FeatureStrings.clipboard(language).title
         case .captures: return FeatureStrings.recentCaptures(language).title

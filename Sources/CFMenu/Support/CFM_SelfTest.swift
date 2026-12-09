@@ -4,7 +4,7 @@
 import AppKit
 import IOKit.pwr_mgt
 
-/// Quick subsystem check, run with `CF-Menu --selftest`.
+/// Quick subsystem check, run with `ClankerBar --selftest`.
 /// Core capabilities fail the test; hardware-dependent readings only warn.
 enum SelfTest {
     static func runAndExit() -> Never {
@@ -14,7 +14,7 @@ enum SelfTest {
         var assertionID = IOPMAssertionID(0)
         let result = IOPMAssertionCreateWithName("PreventUserIdleSystemSleep" as CFString,
                                                  IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                                 "CF-Menu selftest" as CFString,
+                                                 "ClankerBar selftest" as CFString,
                                                  &assertionID)
         if result == kIOReturnSuccess {
             IOPMAssertionRelease(assertionID)
@@ -59,14 +59,6 @@ enum SelfTest {
         // back to the preferences plist and loses factory keys such as ⌘⇧4.
         if SymbolicHotKeys.liveEntries()?.isEmpty != false {
             warnings.append("symbolic hotkey table unavailable; shortcut conflicts fall back to the plist")
-        }
-
-        // Per-app AirPlay drives private AVFoundation routing objects (the
-        // default shared output context and the picker and renderer bindings).
-        // When an update removes one, the mixer quietly stops offering AirPlay
-        // on the systems it is offered on.
-        if #available(macOS 27, *), !AirPlayRouteManager.shared.isAvailable {
-            warnings.append("AirPlay routing unavailable; the mixer does not offer AirPlay")
         }
 
         // Network counters should be readable and never run backwards.
@@ -192,7 +184,7 @@ enum SelfTest {
 }
 
 /// Prints every temperature sensor the monitor would consider, with its
-/// classification. Run with `CF-Menu --sensors`; handy when porting
+/// classification. Run with `ClankerBar --sensors`; handy when porting
 /// the sensor mapping to a new chip generation.
 enum SensorDump {
     static func runAndExit() -> Never {

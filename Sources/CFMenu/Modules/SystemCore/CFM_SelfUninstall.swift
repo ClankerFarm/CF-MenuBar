@@ -74,7 +74,7 @@ enum SelfUninstall {
     }
 
     /// Clears permissions, removes preferences and saved state, sends the app
-    /// bundle to the Trash and quits. Used by "Uninstall CF-Menu completely".
+    /// bundle to the Trash and quits. Used by "Uninstall ClankerBar completely".
     /// A failure passes the message explaining what stopped it.
     static func uninstallCompletely(onFailure: @escaping (String) -> Void) {
         // A failed reset may have changed some grants. Recheck them before
@@ -176,11 +176,6 @@ enum SelfUninstall {
         RadialMenuService.shared.suspend()
         ScratchpadService.shared.suspend()
         CommandBarService.shared.suspend()
-        PreciseVolumeRollerService.shared.suspend()
-        // Leaving the mic cut after the app is gone would strand the user
-        // with a silent input and no indicator anywhere.
-        MicMuteService.shared.unmuteForTeardown()
-        MicMuteService.shared.suspend()
         return mouseAccelerationRestored
     }
 
@@ -240,7 +235,7 @@ enum SelfUninstall {
     private static func resetTCC() -> Bool {
         let tcc = Shell.run("/usr/bin/tccutil", ["reset", "All", bundleID])
         if tcc.status != 0 {
-            NSLog("CF-Menu TCC reset failed: %@", tcc.output)
+            NSLog("ClankerBar TCC reset failed: %@", tcc.output)
         }
         return tcc.status == 0
     }

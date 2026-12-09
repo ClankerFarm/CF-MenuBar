@@ -10,7 +10,7 @@ enum UpdateShowcaseInfo {
     static let mediaSHA256 = ""
 
     static var remoteMediaURL: URL {
-        URL(string: "https://github.com/ClankerFarm/CF-MenuBar/releases/download/v\(releaseVersion)/\(mediaAssetName)")!
+        URL(string: "https://github.com/ClankerFarm/ClankerBar/releases/download/v\(releaseVersion)/\(mediaAssetName)")!
     }
 
     static var localDeveloperMediaURL: URL? {

@@ -1718,7 +1718,7 @@ final class WindowLayoutService: ObservableObject {
             // an opt-in restore with a saved size, after the window server
             // shows that the window followed the pointer. Content drags never
             // ask the app here. A modifier move needs no such evidence:
-            // CF-Menu moved that window itself. Its release skips a lookup that has
+            // ClankerBar moved that window itself. Its release skips a lookup that has
             // already come back empty every time it was tried.
             let lookupsExhausted = edgeSnapResolveAttempts >= edgeSnapResolveAttemptLimit && !edgeSnapResolving
             let releasedAfterDrag = pressOrigin.map {

@@ -8,7 +8,7 @@ import CoreGraphics
 /// shareable-content snapshot, so stale window numbers cannot affect another app.
 enum ScreenshotCapturePolicy {
     /// The app's own windows one capture has to keep out before the "Hide
-    /// CF-Menu windows" preference narrows what is left.
+    /// ClankerBar windows" preference narrows what is left.
     ///
     /// Workflow surfaces — the selection overlays, the countdown and scrolling
     /// HUDs and the quick preview — are the tool taking the capture and can
@@ -28,7 +28,7 @@ enum ScreenshotCapturePolicy {
     }
 
     /// `islandWindowIDs` are the Dynamic Island windows that show in captures.
-    /// The island has its own preference for that, so "Hide CF-Menu windows"
+    /// The island has its own preference for that, so "Hide ClankerBar windows"
     /// leaves them in, but a caller that protects them keeps them out.
     static func excludedWindowIDs(hideCFMenuWindows: Bool,
                                   ownWindowIDs: Set<CGWindowID>,

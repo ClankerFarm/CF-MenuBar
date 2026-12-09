@@ -662,7 +662,6 @@ final class CommandBarService: ObservableObject {
 
     func hide() {
         stopClipboardSearch()
-        micMuteChanges = nil
         // Cleared first, so the island closing under the bar does not close it again.
         let presented = presentation
         presentation = .window
@@ -919,7 +918,7 @@ final class CommandBarService: ObservableObject {
         refreshAfterPreferenceChange()
     }
 
-    /// Every CF-Menu-side reason to refuse a combination. Whether macOS
+    /// Every ClankerBar-side reason to refuse a combination. Whether macOS
     /// answers it is asked afterwards, so a row can offer to take it over.
     private func rowShortcutIssue(_ shortcut: GlobalShortcut, for entry: CommandBarEntry) -> String? {
         let strings = L10n.shared.s
@@ -1472,22 +1471,8 @@ final class CommandBarService: ObservableObject {
         let accessibility: Bool
     }
     private var builtEmojiInputs: EmojiInputs?
-    private var micMuteChanges: AnyCancellable?
 
     private func rebuildCatalog(index: Bool = true) {
-        if isVisible && AppFeature.micMute.isAvailable {
-            if micMuteChanges == nil {
-                let mic = MicMuteService.shared
-                micMuteChanges = mic.$isMuted.combineLatest(mic.$warning)
-                    .dropFirst()
-                    .sink { [weak self] _ in
-                        guard let self else { return }
-                        self.scheduleAnswerRefresh(for: self.presentationID)
-                    }
-            }
-        } else {
-            micMuteChanges = nil
-        }
         catalog = CommandBarCatalog.build(automationDenied: finderAutomationDenied)
         // The emoji rows are most of the pool and depend on nothing the
         // catalog's other rebuild triggers touch, so they are kept until one
@@ -2796,7 +2781,7 @@ final class CommandBarService: ObservableObject {
     private func beginCapturingShortcut(_ entry: CommandBarEntry) {
         ShortcutCapture.begin()
         // The tap sits ahead of the app's own menu. Without it, Command Q
-        // never reaches the local monitor. It quits CF-Menu instead of
+        // never reaches the local monitor. It quits ClankerBar instead of
         // landing on the card (issue #1193). When Accessibility cannot
         // create the tap, the monitor below still records as before.
         // With the tap, the held-key drain lives there; without it, the
@@ -3624,7 +3609,7 @@ final class CommandBarService: ObservableObject {
                                     styleMask: [.borderless, .nonactivatingPanel],
                                     backing: .buffered,
                                     defer: false)
-        panel.title = "CF-Menu"
+        panel.title = "ClankerBar"
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
@@ -3774,7 +3759,7 @@ final class CommandBarService: ObservableObject {
                 switch key {
                 case "q", "w", "m", "h":
                     // The app's menu owns these combinations and the panel is
-                    // key, so they would quit, close or hide CF-Menu while
+                    // key, so they would quit, close or hide ClankerBar while
                     // the person believes they are acting on the app the bar
                     // is floating over.
                     return nil

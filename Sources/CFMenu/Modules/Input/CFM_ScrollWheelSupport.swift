@@ -469,19 +469,30 @@ extension ScrollWheelSupport {
         // Scale each fraction before rounding it. The next tick may arrive
         // with a different modifier.
         let lines = linearLines(ticks: ticks, linesPerNotch: linesPerNotch) * Double(speedMultiplier)
-        let kept = SmoothScrollSupport.carry(carry, continuing: lines)
+        let kept = carryFraction(carry, continuing: lines)
         if isContinuous {
-            let points = SmoothScrollSupport.wholePixels(lines * pointsPerLine,
-                                                         carry: kept * pointsPerLine)
+            let points = wholePixels(lines * pointsPerLine,
+                                     carry: kept * pointsPerLine)
             let wholeLines = points.pixels / pointsPerLine
             return (ScrollWheelAxisDelta(line: Int64(wholeLines.rounded(.towardZero)),
                                          point: Int64(points.pixels),
                                          fixedPoint: wholeLines),
                     points.carry / pointsPerLine)
         }
-        let wholeLines = SmoothScrollSupport.wholePixels(lines, carry: kept)
+        let wholeLines = wholePixels(lines, carry: kept)
         return (ScrollWheelAxisDelta(line: Int64(wholeLines.pixels), point: 0, fixedPoint: 0),
                 wholeLines.carry)
+    }
+
+    private static func wholePixels(_ distance: Double, carry: Double) -> (pixels: Double, carry: Double) {
+        let total = distance + carry
+        guard total.isFinite else { return (0, 0) }
+        let whole = total.rounded(.towardZero)
+        return (whole, total - whole)
+    }
+
+    private static func carryFraction(_ current: Double, continuing distance: Double) -> Double {
+        (current != 0 && distance != 0 && (current < 0) != (distance < 0)) ? 0 : current
     }
 
     /// Writes linear scrolling's fields into a wheel event; an axis passed as

@@ -25,7 +25,7 @@ struct NotchMusicView: View {
     private var accent: Color { service.artworkTint?.color ?? .white }
     private var showsLyrics: Bool { lyricsEnabled && AppFeature.notchLyrics.isAvailable }
     private var showsQueue: Bool { queueEnabled && AppFeature.notchQueue.isAvailable }
-    private var showsVolume: Bool { showVolume && AppFeature.mixer.isAvailable }
+    private var showsVolume: Bool { false }
     private var openExtra: MusicExtra? {
         guard service.playback != nil else { return nil }
         switch extra {
@@ -207,10 +207,7 @@ struct NotchMusicView: View {
     }
 
     @ViewBuilder private var volumeRow: some View {
-        if showsVolume {
-            NotchAudioControls()
-                .padding(.top, NotchLayout.rowSpacing)
-        }
+        EmptyView()
     }
 
     /// Lyrics and the queue are toggles, named by their glyphs as a player's own are.
@@ -255,9 +252,7 @@ struct NotchMusicView: View {
         return HStack(spacing: 0) {
             Color.clear.frame(width: slot).overlay { leading() }
             middle(slot).frame(width: slot * 3)
-            Color.clear.frame(width: slot).overlay {
-                if AppFeature.mixer.isAvailable { NotchMusicOutputButton() }
-            }
+            Color.clear.frame(width: slot)
         }
         .frame(height: NotchLayout.musicTransportHeight)
     }
@@ -436,42 +431,7 @@ private enum NotchPlayerApps {
     }
 }
 
-/// The output the island plays to, at the end of the player's row as on a
-/// phone's island: its glyph opens the list of outputs, and the mixer.
-private struct NotchMusicOutputButton: View {
-    @ObservedObject private var notch = NotchService.shared
-    @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var l10n = L10n.shared
-
-    private var deviceName: String {
-        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerSystemOutputTitle
-    }
-
-    /// The kind of output playing now: this Mac, headphones or a speaker.
-    private var symbol: String {
-        guard let device = mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID }) else { return "airplay.audio" }
-        if device.isHeadphones { return NotchAccessorySupport.symbol(for: .audio, name: device.name) }
-        switch device.priorityTier {
-        case .builtIn: return PowerSampler.hasInternalBattery ? "laptopcomputer" : "desktopcomputer"
-        case .hardware: return "hifispeaker"
-        case .virtual: return "airplay.audio"
-        }
-    }
-
-    var body: some View {
-        NotchMenuButton(title: l10n.s.mixerSystemOutputTitle, items: items, cornerRadius: 22) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .help(mixer.outputSwitchError ?? deviceName)
-        .accessibilityValue(deviceName)
-    }
-
-    private var items: [NotchMenuItem] { NotchAudioControls.outputItems(mixer: mixer, notch: notch, l10n: l10n) }
-}
+// Volume output picker removed with per-app audio features.
 
 /// The transport as it looks with nothing playing. Every button opens the
 /// music app, since there is no player to send a command to yet.

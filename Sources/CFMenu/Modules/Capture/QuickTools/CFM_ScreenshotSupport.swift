@@ -181,7 +181,7 @@ enum ScreenshotSupport {
         let hideCFMenuWindows: Bool
         /// Whether editors and pinned captures stay out of the picture and the
         /// pickable windows. Recording keeps them out even while "Hide
-        /// CF-Menu windows" is off, which that flag alone cannot tell apart.
+        /// ClankerBar windows" is off, which that flag alone cannot tell apart.
         let keepsContentWindowsOut: Bool
         let usesGeometry: Bool
 

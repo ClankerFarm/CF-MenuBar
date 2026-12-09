@@ -43,14 +43,14 @@ for arg in "$@"; do
 done
 
 if (( DEV )); then
-    APP_NAME="CF-Menu (Developer)"
+    APP_NAME="ClankerBar (Developer)"
     EXECUTABLE="CFMenuDeveloper"
     APP_BUNDLE_ID="com.clankerfarm.cfmenu.dev"
     BUILD_VARIANT_FLAGS=(-D CFMENU_DEVELOPMENT)
     APP_OPTIMIZATION_FLAGS=(-Onone)
     BUILD_CONFIGURATION="debug"
 else
-    APP_NAME="CF-Menu"
+    APP_NAME="ClankerBar"
     EXECUTABLE="CFMenu"
     APP_BUNDLE_ID="com.clankerfarm.cfmenu"
     BUILD_VARIANT_FLAGS=()
@@ -451,15 +451,8 @@ if (( TEST )); then
         Sources/CFMenu/Modules/URLCleanerLinkMetadata.swift
         Sources/CFMenu/Modules/GeneralPasteboardAccess.swift
         Sources/CFMenu/Modules/Clipboard/ClipboardHistoryWrite.swift
-        Sources/CFMenu/Modules/Audio/AirPlayRouteManager.swift
-        Sources/CFMenu/Modules/Audio/MixerRoutingSupport.swift
-        Sources/CFMenu/Modules/Audio/MusicLaunchSupport.swift
         Sources/CFMenu/Modules/Bluetooth/BluetoothSleepSupport.swift
-        Sources/CFMenu/Views/MenuPanel/MixerPercentNativeTextField.swift
-        Sources/CFMenu/Views/MenuPanel/MixerAppDragSource.swift
-        Sources/CFMenu/Modules/Audio/BoostLimiter.swift
-        Sources/CFMenu/Modules/Audio/MixerRender.swift
-        Sources/CFMenu/Modules/Audio/PreciseVolumeRollerSupport.swift
+        Sources/CFMenu/Modules/MediaAudio/Media/Audio/CFM_BoostLimiter.swift
         Sources/CFMenu/Modules/DockPreview/DockPreviewSupport.swift
         Sources/CFMenu/Modules/DockPreview/DockAutohideHold.swift
         Sources/CFMenu/Modules/SpacesOrder/SpacesOrderHold.swift
@@ -944,6 +937,7 @@ if (( INSTALL )); then
     # Only an official install replaces the pre-rename official apps. The
     # Developer variant must coexist with them just as it does with CF-Menu.
     if (( ! DEV )); then
+        rm -rf "/Applications/CF-Menu.app"
     fi
     INSTALL_DEST="/Applications/$APP_NAME.app"
     rm -rf "$INSTALL_DEST"

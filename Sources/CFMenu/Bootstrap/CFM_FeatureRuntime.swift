@@ -308,27 +308,8 @@ final class FeatureRuntime: ObservableObject {
         },
         .urlCleaner: { URLCleanerService.shared.syncWithPreferences() },
         .diskImageInstaller: { DiskImageInstallerService.shared.syncWithPreferences() },
-        .mixer: {
-            PreciseVolumeRollerService.shared.syncWithPreferences()
-            AppVolumeMixer.shared.syncWithPreferences()
-            AudioInputDeviceManager.shared.syncWithPreferences()
-        },
-        .soundOutputSwitcher: {
-            AppVolumeMixer.shared.syncWithPreferences()
-            SoundOutputSwitcher.shared.syncWithPreferences()
-        },
-        .audioPriority: {
-            // Priority owns no sibling CoreAudio listener stack. Keep the
-            // shared system-device observers alive even when Volume mixer is
-            // not installed, then start/stop the policy that consumes them.
-            AppVolumeMixer.shared.syncWithPreferences()
-            AudioInputDeviceManager.shared.syncWithPreferences()
-            AudioPriorityService.shared.syncWithPreferences()
-        },
-        .micMute: { MicMuteService.shared.syncWithPreferences() },
         .quickToggles: { QuickTogglesService.shared.syncWithPreferences() },
         .quitApps: { QuickTogglesService.shared.syncWithPreferences() },
-        .musicBlock: { MusicLaunchBlocker.shared.syncWithPreferences() },
         .keepAwake: {
             KeepAwakeManager.shared.syncWithFeatures()
             HotkeyManager.shared.syncWithPreferences()

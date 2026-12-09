@@ -1255,7 +1255,7 @@ extension NSPasteboard.PasteboardType {
 }
 
 extension NSPasteboard {
-    /// Signs a write CF-Menu makes for itself (copied OCR text, a Command
+    /// Signs a write ClankerBar makes for itself (copied OCR text, a Command
     /// Bar answer, a color), so the clipboard history does not credit it to
     /// whichever app happens to be in front. Called once the pasteboard is
     /// cleared, before or after the content: either way the mark joins the

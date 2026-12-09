@@ -86,7 +86,7 @@ final class KeyboardDebounceService: ObservableObject {
             let thread = Thread { [weak self] in
                 self?.runEventTap(generation: generation)
             }
-            thread.name = "CF-Menu Keyboard Debounce"
+            thread.name = "ClankerBar Keyboard Debounce"
             thread.qualityOfService = .userInteractive
             tapThread = thread
             return (thread, false, generation)

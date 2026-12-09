@@ -48,8 +48,6 @@ struct MonitorPanelConfig: View {
     @AppStorage(DefaultsKey.monitorPwrHealth) private var pwrHealth = true
     @AppStorage(DefaultsKey.monitorPwrPeripherals) private var pwrPeripherals = false
 
-    @AppStorage(DefaultsKey.monitorShowMixer) private var showMixer = true
-
     @AppStorage(DefaultsKey.monitorGraphCPU) private var graphCPU = true
     @AppStorage(DefaultsKey.monitorGraphGPU) private var graphGPU = true
     @AppStorage(DefaultsKey.monitorGraphMemory) private var graphMemory = true
@@ -91,7 +89,7 @@ struct MonitorPanelConfig: View {
                     }
                 }
             }
-            if let block = currentBlock, block != .mixer {
+            if let block = currentBlock {
                 Text(block.section.title(l10n.s))
                     .font(.subheadline.weight(.medium))
                 LazyVGrid(columns: monitorLargeTokenColumns, spacing: 10) {
@@ -108,7 +106,6 @@ struct MonitorPanelConfig: View {
         case .network: return $showNetwork
         case .disk: return $showDisk
         case .power: return $showPower
-        case .mixer: return $showMixer
         }
     }
 
@@ -175,8 +172,6 @@ struct MonitorPanelConfig: View {
             }
             itemTile(l10n.s.monitorShowPeripheralBattery, symbol: MenuBarMetric.peripheralBattery.symbolName,
                      value: $pwrPeripherals, available: available)
-        case .mixer:
-            EmptyView()
         }
     }
 
@@ -258,10 +253,6 @@ struct MonitorPanelConfig: View {
                 Toggle(l10n.s.monitorShowPeripheralBattery, isOn: $pwrPeripherals)
             }
         }
-        // The mixer is a per-app list, so it has no sub-items — just show/hide.
-        if AppFeature.mixer.isAvailable {
-            Toggle(l10n.s.mixerSection, isOn: $showMixer)
-        }
     }
 
     /// One expandable section: a master "show in panel" toggle, then the per-item
@@ -301,7 +292,7 @@ struct MonitorPanelConfig: View {
 }
 
 private enum PanelConfigBlock: CaseIterable, Hashable {
-    case system, network, disk, power, mixer
+    case system, network, disk, power
 
     var section: PanelSectionID {
         switch self {
@@ -309,7 +300,6 @@ private enum PanelConfigBlock: CaseIterable, Hashable {
         case .network: return .network
         case .disk: return .disk
         case .power: return .power
-        case .mixer: return .mixer
         }
     }
 }

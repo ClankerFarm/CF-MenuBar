@@ -245,7 +245,6 @@ enum CommandBarCatalog {
         case .windowsDock: return hub.groupWindowsDock
         case .mouseKeyboard: return hub.groupMouseKeyboard
         case .clipboardFiles: return hub.groupClipboardFiles
-        case .sound: return hub.groupSound
         case .energyDisplay: return hub.groupEnergyDisplay
         case .tools: return hub.groupTools
         case .dynamicIsland: return FeatureStrings.notch(L10n.shared.language).title
@@ -551,19 +550,6 @@ enum CommandBarCatalog {
             }
         }
 
-        if AppFeature.micMute.isAvailable {
-            let micMute = MicMuteService.shared
-            entries.append(CommandBarEntry(
-                id: "action.micMute",
-                title: micMute.isMuted ? s.micUnmuteName : s.micMuteName,
-                subtitle: area(.micMute),
-                icon: .symbol(micMute.controlSymbol),
-                shortcut: roleShortcut(.micMute),
-                isActive: micMute.isMuted,
-                trouble: micMute.warning.map { .warning($0.message) },
-                run: { _ in MicMuteService.shared.toggle() }))
-        }
-
         if AppFeature.brightness.isAvailable {
             let enabled = UserDefaults.standard.bool(forKey: DefaultsKey.brightnessControlEnabled)
             entries.append(CommandBarEntry(
@@ -584,54 +570,6 @@ enum CommandBarCatalog {
                     guard let value else { return }
                     applyBrightness(percent: value)
                 }))
-        }
-
-        if AppFeature.mixer.isAvailable {
-            entries.append(CommandBarEntry(
-            id: "action.volume",
-            title: bar.volumeTitle,
-            subtitle: String(format: bar.argumentRangeFormat, 0, 100),
-            icon: .symbol("speaker.wave.2"),
-            numericRange: 0...100,
-            run: { value in
-                guard let value else { return }
-                let level = Double(value) / 100
-                guard AppVolumeMixer.setSystemOutputVolume(level) else {
-                    NSSound.beep()
-                    return
-                }
-                // Dynamic Island shows the level itself, and a floating copy
-                // would sit right below it.
-                if NotchSupport.routes(.volume), NotchService.shared.showVolume(level) { return }
-                QuickToolHUD.show(icon: "speaker.wave.2",
-                                  message: "\(FeatureStrings.commandBar(L10n.shared.language).volumeTitle) \(value)%")
-            }))
-        }
-
-        if AppFeature.mixer.isAvailable, let muted = AppVolumeMixer.systemOutputIsMuted() {
-            entries.append(CommandBarEntry(
-                id: "action.soundMute",
-                title: muted ? bar.soundUnmute : bar.soundMute,
-                subtitle: bar.volumeTitle,
-                icon: .symbol(muted ? "speaker.slash.fill" : "speaker.wave.2"),
-                isActive: muted,
-                run: { _ in
-                    if !AppVolumeMixer.setSystemOutputMuted(!muted) { NSSound.beep() }
-                }))
-        }
-
-        if AppFeature.soundOutputSwitcher.isAvailable, AppFeature.mixer.isAvailable {
-            let devices = AppVolumeMixer.shared.outputDevices.filter(\.canBeDefaultOutput)
-            for device in devices {
-                entries.append(CommandBarEntry(
-                    id: "action.soundOutput.\(device.uid)",
-                    title: device.name,
-                    subtitle: device.isDefault ? bar.soundOutputCurrent : bar.soundOutputSubtitle,
-                    keywords: bar.soundOutputSubtitle,
-                    icon: .symbol(device.isHeadphones ? "headphones" : "hifispeaker"),
-                    isActive: device.isDefault,
-                    run: { _ in AppVolumeMixer.shared.setUniversalOutputDeviceUID(device.uid) }))
-            }
         }
 
         if AppFeature.quickToggles.isAvailable {
@@ -1063,7 +1001,7 @@ enum CommandBarCatalog {
     // MARK: - Running apps and their windows
 
     /// Menu commands of the app in front, each one runnable and each one
-    /// showing its own shortcut. This is how the bar reaches past CF-Menu
+    /// showing its own shortcut. This is how the bar reaches past ClankerBar
     /// without searching files or the internet.
     static func menuEntries(_ items: [CommandBarMenuItem],
                             appName: String,

@@ -774,7 +774,6 @@ final class RadialMenuService: ObservableObject {
             case .screenRecorder: ScreenRecorderService.shared.toggle()
             case .colorPicker: ColorSamplerService.shared.pick()
             case .screenOCR: ScreenTextService.shared.capture()
-            case .micMute: MicMuteService.shared.toggle()
             case .clipboardHistory: ClipboardHistoryService.shared.showHistoryWindow()
             case .quickLauncher: QuickLauncherService.shared.show()
             case .cameraPreview: CameraPreviewService.shared.show()
@@ -910,7 +909,7 @@ final class RadialMenuService: ObservableObject {
                                       styleMask: [.borderless, .nonactivatingPanel],
                                       backing: .buffered,
                                       defer: false)
-        panel.title = "CF-Menu"
+        panel.title = "ClankerBar"
         panel.isReleasedWhenClosed = false
         panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false

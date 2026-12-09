@@ -2,6 +2,7 @@
 // Copyright (c) 2026 ClankerFarm
 
 import AppKit
+import AudioToolbox
 import CoreAudio
 import IOKit.graphics
 import ObjectiveC.runtime
@@ -78,12 +79,7 @@ final class BrightnessService: ObservableObject {
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "cfmenu",
                                     category: "display")
 
-    @Published private(set) var displays: [BrightnessDisplay] = [] {
-        didSet {
-            guard displays.map(SpeakerRoute.init) != oldValue.map(SpeakerRoute.init) else { return }
-            AppVolumeMixer.shared.refreshMonitorOutput()
-        }
-    }
+    @Published private(set) var displays: [BrightnessDisplay] = []
 
     /// The displays that currently put a picture in front of a person, as the
     /// last rebuild found them. The panel decides from this snapshot instead
@@ -590,11 +586,9 @@ final class BrightnessService: ObservableObject {
         // Knowing which monitor carries the sound is only worth a CoreAudio
         // observer while its speakers are on: the level shown and the keys follow it.
         if running, wantsMonitorVolume { installAudioOutputObserver() } else { removeAudioOutputObserver() }
-        AppVolumeMixer.shared.refreshMonitorOutput()
         syncKeyTap()
         syncKeyboardBrightnessHotkeys()
         syncDisplayBrightnessHotkeys()
-        PreciseVolumeRollerService.shared.syncWithPreferences()
     }
 
     private func syncDisplayBrightnessHotkeys() {
@@ -1472,7 +1466,7 @@ final class BrightnessService: ObservableObject {
             shouldStopFunctionKeyThread = false
             pendingFunctionKeyRestart = false
             let thread = Thread { [weak self] in self?.runFunctionKeyTap() }
-            thread.name = "CF-Menu Brightness Keys"
+            thread.name = "ClankerBar Brightness Keys"
             thread.qualityOfService = .userInteractive
             functionKeyThread = thread
             return thread
@@ -2736,7 +2730,6 @@ final class BrightnessService: ObservableObject {
                 self.brightnessOSDSupported = supportsBrightnessOSD
             }
             self.refreshKeyboardLight()
-            AppVolumeMixer.shared.refreshMonitorOutput()
             self.syncKeyTap()
         }
     }
@@ -3219,7 +3212,7 @@ final class BrightnessService: ObservableObject {
     private func confirmSliderWrite(_ request: SpeakerSliderFeedback.Request, target: BrightnessSupport.SpeakerTarget,
                                     requiresKeys: Bool, confirmation: SpeakerSliderFeedback.Confirmation) {
         request.confirmed { [weak self] in
-            guard let self, let output = request.output, PreciseVolumeRollerService.volumeFeedbackEnabled else { return }
+            guard let self, let output = request.output, Self.volumeFeedbackEnabled else { return }
             self.confirmOutputUID(output.uid, for: output.id, requiresDefault: false) { uid in
                 let id = target.displayID
                 guard let uid, request.isCurrent, self.acceptsSpeakerTarget(target, requiresKeys: requiresKeys),
@@ -3231,7 +3224,7 @@ final class BrightnessService: ObservableObject {
                       CGDisplayIsActive(id) != 0, CGDisplayIsAsleep(id) == 0 else { return }
                 if let entryID = route.sliderEndpoint.registryEntryID ?? confirmation.endpoint.registryEntryID,
                    !Self.speakerEndpointIsConnected(entryID) { return }
-                PreciseVolumeRollerService.playVolumeFeedback(on: uid)
+                Self.playVolumeFeedback(on: uid)
             }
         }
     }
@@ -3249,7 +3242,6 @@ final class BrightnessService: ObservableObject {
     private func suspendSpeakerRoutes() {
         stateLock.withLock { invalidateSpeakerRoutes() }
         cancelPendingAudio()
-        AppVolumeMixer.shared.refreshMonitorOutput()
     }
 
     private func cancelPendingAudio() {
@@ -3425,8 +3417,8 @@ final class BrightnessService: ObservableObject {
     /// Sample once at the start of a panel edit. The default can change before
     /// its notification arrives or before a queued read gets to run.
     var sliderFeedbackOutput: SpeakerSliderFeedback.Output? {
-        guard let device = AppVolumeMixer.defaultOutputDeviceID(),
-              let uid = AppVolumeMixer.outputDeviceUID(for: device), !uid.isEmpty else { return nil }
+        guard let device = Self.defaultOutputDeviceID(),
+              let uid = Self.outputDeviceUID(for: device), !uid.isEmpty else { return nil }
         return (device, uid)
     }
 
@@ -3491,7 +3483,6 @@ final class BrightnessService: ObservableObject {
     private func invalidateSelectedAudioOutput() {
         stateLock.withLock { audioOutputGeneration &+= 1 }
         selectedAudioOutput = nil
-        AppVolumeMixer.shared.refreshMonitorOutput()
     }
 
     private func readSelectedAudioOutput() {
@@ -3500,12 +3491,11 @@ final class BrightnessService: ObservableObject {
         let generation = audioOutputGeneration
         audioOutputQueue.async {
             let selected = Self.defaultOutputDevice().map { output in
-                (id: output.id, monitorName: output.monitorName, uid: AppVolumeMixer.outputDeviceUID(for: output.id))
+                (id: output.id, monitorName: output.monitorName, uid: Self.outputDeviceUID(for: output.id))
             }
             DispatchQueue.main.async {
                 guard self.audioOutputListener != nil, self.audioOutputGeneration == generation else { return }
                 self.selectedAudioOutput = selected
-                AppVolumeMixer.shared.refreshMonitorOutput()
             }
         }
     }
@@ -3521,9 +3511,9 @@ final class BrightnessService: ObservableObject {
     private func confirmOutputUID(_ expectedUID: String, for device: AudioObjectID, requiresDefault: Bool,
                                   completion: @escaping (String?) -> Void) {
         audioOutputQueue.async {
-            let uid = AppVolumeMixer.outputDeviceUID(for: device)
-            let available = requiresDefault ? AppVolumeMixer.defaultOutputDeviceID() == device
-                                            : AppVolumeMixer.isOutputDeviceAlive(device)
+            let uid = Self.outputDeviceUID(for: device)
+            let available = requiresDefault ? Self.defaultOutputDeviceID() == device
+                                            : Self.isOutputDeviceAlive(device)
             let confirmedUID = available && uid == expectedUID ? uid : nil
             DispatchQueue.main.async { completion(confirmedUID) }
         }
@@ -3532,7 +3522,7 @@ final class BrightnessService: ObservableObject {
     /// Only a display output controlled through DDC needs a name. An empty
     /// name keeps it eligible for a rescan without identifying a monitor.
     private static func defaultOutputDevice() -> (id: AudioObjectID, monitorName: String?)? {
-        guard let deviceID = AppVolumeMixer.defaultOutputDeviceID() else { return nil }
+        guard let deviceID = Self.defaultOutputDeviceID() else { return nil }
         var transport: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         var address = AudioObjectPropertyAddress(
@@ -3541,7 +3531,7 @@ final class BrightnessService: ObservableObject {
             mElement: kAudioObjectPropertyElementMain)
         guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &transport) == noErr,
               BrightnessSupport.isDisplayAudioTransport(transport),
-              !AppVolumeMixer.hasSettableOutputVolume(for: deviceID) else {
+              !Self.hasSettableOutputVolume(for: deviceID) else {
             return (deviceID, nil)
         }
         // CoreAudio hands the name over already retained, so it is taken as
@@ -3880,4 +3870,72 @@ private enum DisplayConfigurationBridge {
               let pointer = dlsym(coreGraphicsHandle, "CGSConfigureDisplayEnabled") else { return nil }
         return unsafeBitCast(pointer, to: ConfigureEnabledFn.self)
     }()
+}
+
+private extension BrightnessService {
+    static var volumeFeedbackEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "com.apple.sound.beep.feedback")
+    }
+
+    static func playVolumeFeedback(on deviceUID: String?) {
+        guard volumeFeedbackEnabled,
+              let sound = NSSound(contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff", byReference: true)
+                  ?? NSSound(named: NSSound.Name("Volume")) else { return }
+        sound.playbackDeviceIdentifier = deviceUID
+        guard sound.playbackDeviceIdentifier == deviceUID else { return }
+        sound.play()
+    }
+
+    static func defaultOutputDeviceID() -> AudioObjectID? {
+        var device = AudioObjectID(0)
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
+              device != 0 else { return nil }
+        return device
+    }
+
+    static func outputDeviceUID(for device: AudioObjectID) -> String? {
+        var uid: Unmanaged<CFString>?
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &uid) == noErr,
+              let uid else { return nil }
+        return uid.takeRetainedValue() as String
+    }
+
+    static func isOutputDeviceAlive(_ device: AudioObjectID) -> Bool {
+        var alive: UInt32 = 0
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsAlive,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &alive) == noErr && alive == 1
+    }
+
+    static func hasSettableOutputVolume(for deviceID: AudioObjectID) -> Bool {
+        let selectors: [AudioObjectPropertySelector] = [
+            kAudioDevicePropertyVolumeScalar,
+            kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+        ]
+        for selector in selectors {
+            var address = AudioObjectPropertyAddress(
+                mSelector: selector,
+                mScope: kAudioObjectPropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain)
+            guard AudioObjectHasProperty(deviceID, &address) else { continue }
+            var isSettable = DarwinBoolean(false)
+            if AudioObjectIsPropertySettable(deviceID, &address, &isSettable) == noErr, isSettable.boolValue {
+                return true
+            }
+        }
+        return false
+    }
 }

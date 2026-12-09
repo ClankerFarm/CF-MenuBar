@@ -11,7 +11,7 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
     // Case order is the default grid order; the cleaner comes second, right
     // after Keep awake, by the owner's decision. Saved orders are untouched
     // (a case added later joins a saved order at the end).
-    case keepAwake, cleaner, toggles, micMute, screenOCR, colorPicker, clipboard, windowLayout,
+    case keepAwake, cleaner, toggles, screenOCR, colorPicker, clipboard, windowLayout,
          cleaning, homebrew, media, urlCleaner, uninstaller, screenshot, screenRecorder,
          cameraPreview, scratchpad
 
@@ -24,7 +24,6 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
         case .keepAwake: return .keepAwake
         case .cleaner: return .cleaner
         case .toggles: return .quickToggles
-        case .micMute: return .micMute
         case .screenOCR: return .screenOCR
         case .colorPicker: return .colorPicker
         case .clipboard: return .clipboardHistory
@@ -44,7 +43,7 @@ enum QuickLauncherItem: String, PanelOrderItem, Identifiable {
 
 /// The floating quick panel: a small, pretty launcher with the user's
 /// favorite tools, summoned from anywhere with a global shortcut (⌃⌘V by
-/// default; V for CF-Menu). Fully customizable in place: items can be
+/// default; V for ClankerBar). Fully customizable in place: items can be
 /// hidden, brought back and reordered by dragging.
 final class QuickLauncherService: ObservableObject {
     static let shared = QuickLauncherService()
@@ -273,8 +272,6 @@ final class QuickLauncherService: ObservableObject {
         switch item {
         case .keepAwake:
             KeepAwakeManager.shared.toggle()
-        case .micMute:
-            MicMuteService.shared.toggle()
         case .screenOCR:
             hide()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -347,7 +344,7 @@ final class QuickLauncherService: ObservableObject {
                                          styleMask: [.borderless, .nonactivatingPanel],
                                          backing: .buffered,
                                          defer: false)
-        panel.title = "CF-Menu"
+        panel.title = "ClankerBar"
         panel.isReleasedWhenClosed = false
         // Item drag-to-reorder needs the mouse drag for itself; a background-
         // movable window would win the gesture and drag the whole panel.

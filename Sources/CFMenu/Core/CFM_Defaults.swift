@@ -66,16 +66,10 @@ enum DefaultsKey {
     static let focusFollowsMouseWaitForStop = "focusFollowsMouseWaitForStop"
     static let focusFollowsMouseExceptions = "focusFollowsMouseExceptions"
     static let smoothScrollEnabled = "smoothScrollEnabled"
-    static let smoothScrollStepDistance = "smoothScrollStepDistance"     // 0.01...100.0
-    static let smoothScrollSpeed = "smoothScrollSpeed"                   // 1.0...10.0
-    static let smoothScrollDuration = "smoothScrollDuration"             // 1.0...5.0
-    static let smoothScrollVertical = "smoothScrollVertical"
-    static let smoothScrollHorizontal = "smoothScrollHorizontal"
-    static let smoothScrollSimulateTrackpad = "smoothScrollSimulateTrackpad"
+    static let smoothScrollProfileJSON = "smoothScrollProfileJSON"
+    static let smoothScrollAppRulesJSON = "smoothScrollAppRulesJSON"
+    static let smoothScrollAllowlistMode = "smoothScrollAllowlistMode"
     static let smoothScrollNormalizeTiming = "smoothScrollNormalizeTiming"
-    static let smoothScrollDashModifier = "smoothScrollDashModifier"     // none | option | shift | control | command
-    static let smoothScrollToggleModifier = "smoothScrollToggleModifier" // none | option | shift | control | command
-    static let smoothScrollBlockModifier = "smoothScrollBlockModifier"   // none | option | shift | control | command
     static let linearScrollEnabled = "linearScrollEnabled" // every mouse wheel notch scrolls the same lines (issue #403)
     static let linearScrollLines = "linearScrollLines"     // lines per wheel notch while linear scrolling is on
     static let scrollSpeedEnabled = "scrollSpeedEnabled"   // hold a modifier to multiply mouse wheel distance (issue #521)
@@ -292,7 +286,7 @@ enum DefaultsKey {
     static let startupDidNotFinish = "startupDidNotFinish"
     static let bluetoothSleepEnabled = "bluetoothSleepEnabled"
     static let bluetoothSleepRestoreOnWake = "bluetoothSleepRestoreOnWake"
-    // Set only while CF-Menu owes a Bluetooth restore, so a Mac shut down
+    // Set only while ClankerBar owes a Bluetooth restore, so a Mac shut down
     // while asleep still gets it back on the next launch.
     static let bluetoothSleepRestorePending = "bluetoothSleepRestorePending"
     static let musicBlockEnabled = "musicBlockEnabled"
@@ -1305,16 +1299,8 @@ enum Defaults {
         DefaultsKey.focusFollowsMouseRaise: true,
         DefaultsKey.focusFollowsMouseWaitForStop: true,
         DefaultsKey.smoothScrollEnabled: false,
-        DefaultsKey.smoothScrollStepDistance: SmoothScrollSupport.defaultStep,
-        DefaultsKey.smoothScrollSpeed: SmoothScrollSupport.defaultSpeed,
-        DefaultsKey.smoothScrollDuration: SmoothScrollSupport.defaultDuration,
-        DefaultsKey.smoothScrollVertical: true,
-        DefaultsKey.smoothScrollHorizontal: true,
-        DefaultsKey.smoothScrollSimulateTrackpad: false,
+        DefaultsKey.smoothScrollAllowlistMode: false,
         DefaultsKey.smoothScrollNormalizeTiming: false,
-        DefaultsKey.smoothScrollDashModifier: ScrollModifierKey.option.rawValue,
-        DefaultsKey.smoothScrollToggleModifier: ScrollModifierKey.shift.rawValue,
-        DefaultsKey.smoothScrollBlockModifier: ScrollModifierKey.command.rawValue,
         DefaultsKey.linearScrollEnabled: false,
         DefaultsKey.linearScrollLines: ScrollWheelSupport.defaultLinesPerNotch,
         DefaultsKey.scrollSpeedEnabled: false,
@@ -2598,14 +2584,14 @@ enum Defaults {
     }
 
     /// A typed symbol name without the spaces around it; empty keeps the
-    /// CF-Menu glyph. Whether this Mac has the symbol is left to the menu
+    /// ClankerBar glyph. Whether this Mac has the symbol is left to the menu
     /// bar drawing, since a backup can carry a name from a newer macOS.
     static func sanitizedMenuBarIconSymbol(_ rawValue: String?) -> String {
         rawValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     /// What the menu bar icon field saves as it is typed: a name this Mac has
-    /// a symbol for, nothing for the CF-Menu icon, and otherwise the name
+    /// a symbol for, nothing for the ClankerBar icon, and otherwise the name
     /// the field opened with, so a typo never leaves a valid half behind.
     static func menuBarIconSymbolToSave(typed: String?, opening: String,
                                         exists: (String) -> Bool) -> String {
@@ -2613,7 +2599,7 @@ enum Defaults {
         return name.isEmpty || exists(name) ? name : opening
     }
 
-    /// The symbols the menu bar icon gallery offers after the CF-Menu icon:
+    /// The symbols the menu bar icon gallery offers after the ClankerBar icon:
     /// solid shapes that still read at menu bar size, all present on macOS 14
     /// (some under older names, which later versions still accept). Keep
     /// Awake's symbols stay out, so an active session still stands out.
@@ -2843,59 +2829,31 @@ enum Defaults {
     static func migrateAppVolumesToPositions(in defaults: UserDefaults) {
         guard !defaults.bool(forKey: DefaultsKey.appVolumesArePositions) else { return }
         defer { defaults.set(true, forKey: DefaultsKey.appVolumesArePositions) }
-        guard let saved = defaults.dictionary(forKey: DefaultsKey.appVolumes), !saved.isEmpty else { return }
-        var positions: [String: Double] = [:]
-        for (id, value) in saved {
-            guard let gain = (value as? NSNumber)?.doubleValue, gain.isFinite else { continue }
-            positions[id] = MixerRoutingSupport.volume(forGain: sanitizedAppVolume(gain))
-        }
-        defaults.set(positions, forKey: DefaultsKey.appVolumes)
     }
 
     static func sanitizedAppOutputDeviceUID(_ value: Any?) -> String? {
-        MixerRoutingSupport.sanitizedDeviceUID(value)
+        nil
     }
 
     static func sanitizedAppOutputDevices(_ raw: [String: Any]) -> [String: String] {
-        MixerRoutingSupport.sanitizedRouteMap(raw)
+        [:]
     }
 
     static func sanitizedSoundOutputSwitcherDeviceUIDs(_ raw: [Any]) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        for value in raw {
-            guard let uid = MixerRoutingSupport.sanitizedDeviceUID(value),
-                  seen.insert(uid).inserted else { continue }
-            result.append(uid)
-        }
-        return result
+        []
     }
 
     static func sanitizedPreferredInputDeviceUID(_ value: Any?) -> String? {
-        MixerRoutingSupport.sanitizedDeviceUID(value)
+        nil
     }
 
     static let audioPriorityMaxListSize = 64
 
     static func sanitizedAudioPriorityUIDs(_ raw: [Any]) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        for value in raw {
-            guard let uid = MixerRoutingSupport.sanitizedDeviceUID(value),
-                  seen.insert(uid).inserted else { continue }
-            result.append(uid)
-            if result.count >= audioPriorityMaxListSize { break }
-        }
-        return result
+        []
     }
 
     static func sanitizedAudioPriorityDeviceNames(_ raw: [String: Any]) -> [String: String] {
-        var result: [String: String] = [:]
-        for (rawUID, rawName) in raw {
-            guard let uid = MixerRoutingSupport.sanitizedDeviceUID(rawUID),
-                  let name = MixerRoutingSupport.sanitizedDeviceUID(rawName) else { continue }
-            result[uid] = name
-        }
-        return result
+        [:]
     }
 }

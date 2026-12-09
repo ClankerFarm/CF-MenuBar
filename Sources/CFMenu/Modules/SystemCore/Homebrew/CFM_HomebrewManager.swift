@@ -241,7 +241,7 @@ final class HomebrewManager: ObservableObject {
     }
 
     /// Removal needs a fresh inventory: an app may have just been installed
-    /// outside CF-Menu. Concurrent requests for the same path share one read.
+    /// outside ClankerBar. Concurrent requests for the same path share one read.
     /// A failed read must never be mistaken for an unmanaged app.
     func packageManagingApplication(at url: URL,
                                     completion: @escaping (Result<HomebrewPackage?, HomebrewOwnershipError>) -> Void) {
@@ -256,6 +256,14 @@ final class HomebrewManager: ObservableObject {
             return
         }
         self.brewPath = brewPath
+        if let localRecords = Self.localCaskRecords(brewPath: brewPath),
+           case .success(let pkg?) = HomebrewOwnershipSupport.packageManagingApplication(
+               atPath: path,
+               installed: localRecords
+           ) {
+            finishOwnershipLoad(path: path, result: .success(pkg))
+            return
+        }
         run(HomebrewCommandBuilder.installed(brewPath: brewPath)) { [weak self] status, output in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -841,6 +849,81 @@ final class HomebrewManager: ObservableObject {
             lock.unlock()
             completion(process.isRunning ? -1 : process.terminationStatus, finalOutput)
         }
+    }
+
+    private static func localCaskRecords(brewPath: String) -> [HomebrewCaskRecord]? {
+        let prefixURL = URL(fileURLWithPath: brewPath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let caskroomURL = prefixURL.appendingPathComponent("Caskroom", isDirectory: true)
+        let fm = FileManager.default
+        guard let tokenDirs = try? fm.contentsOfDirectory(
+            at: caskroomURL,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return nil
+        }
+
+        var records: [HomebrewCaskRecord] = []
+        for tokenURL in tokenDirs {
+            let values = try? tokenURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values?.isSymbolicLink != true, values?.isDirectory == true else { continue }
+            let token = tokenURL.lastPathComponent
+            let metadataURL = tokenURL.appendingPathComponent(".metadata", isDirectory: true)
+            guard let versions = try? fm.contentsOfDirectory(
+                at: metadataURL,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for versionURL in versions {
+                guard let timestamps = try? fm.contentsOfDirectory(
+                    at: versionURL,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                ) else { continue }
+
+                for tsURL in timestamps {
+                    let jsonURL = tsURL
+                        .appendingPathComponent("Casks", isDirectory: true)
+                        .appendingPathComponent("\(token).json")
+                    guard let data = try? Data(contentsOf: jsonURL),
+                          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                        continue
+                    }
+                    let names = obj["name"] as? [String]
+                    let displayName = names?.first ?? token
+                    let installedVersion = versionURL.lastPathComponent
+                    var appFileNames: [String] = []
+                    var appPaths: [String] = []
+                    if let artifacts = obj["artifacts"] as? [[String: Any]] {
+                        for artifact in artifacts {
+                            if let apps = artifact["app"] as? [Any] {
+                                for entry in apps {
+                                    if let appName = entry as? String {
+                                        appFileNames.append(URL(fileURLWithPath: appName).lastPathComponent)
+                                        let targetPath = appName.hasPrefix("/")
+                                            ? appName
+                                            : "/Applications/" + appName
+                                        appPaths.append(targetPath)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    records.append(HomebrewCaskRecord(
+                        token: token,
+                        displayName: displayName,
+                        installedVersion: installedVersion,
+                        appFileNames: appFileNames,
+                        appPaths: appPaths
+                    ))
+                    break
+                }
+            }
+        }
+        return records
     }
 
     private func appendLog(_ text: String) {

@@ -5,10 +5,10 @@ import Foundation
 
 /// Static identity of the app, shared by UI, notifications and tooling.
 enum AppInfo {
-    static let name = "CF-Menu"
+    static let name = "ClankerBar"
     static let copyright = "© 2026 ClankerFarm"
-    static let websiteURL = URL(string: "https://github.com/ClankerFarm/CF-MenuBar")!
-    static let repositoryURL = URL(string: "https://github.com/ClankerFarm/CF-MenuBar")!
+    static let websiteURL = URL(string: "https://github.com/ClankerFarm/ClankerBar")!
+    static let repositoryURL = URL(string: "https://github.com/ClankerFarm/ClankerBar")!
 
     /// The bundle version. The fallback only applies to the bare binary
     /// (e.g. `--selftest`), never the shipped app, which reads its Info.plist.
@@ -16,7 +16,7 @@ enum AppInfo {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
     }
 
-    /// True for the local "CF-Menu (Developer)" build (bundle id ends in `.dev`).
+    /// True for the local "ClankerBar (Developer)" build (bundle id ends in `.dev`).
     /// It is never published and never auto-updates; all work is tested here first.
     static var isDeveloperBuild: Bool {
         (Bundle.main.bundleIdentifier ?? "").hasSuffix(".dev")

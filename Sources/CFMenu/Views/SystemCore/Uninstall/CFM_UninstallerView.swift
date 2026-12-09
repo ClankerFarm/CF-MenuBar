@@ -347,10 +347,17 @@ struct UninstallerView: View {
             if !failed.isEmpty {
                 UninstallFailureNote(items: failed).frame(width: 360)
             }
-            Button(l10n.s.uninstallerAnother) { uninstaller.reset() }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .padding(.top, 6)
+            HStack(spacing: 12) {
+                if uninstaller.canUndoLastUninstall {
+                    Button("Undo Uninstall") { uninstaller.undoLastUninstall() }
+                        .controlSize(.large)
+                        .buttonStyle(.bordered)
+                }
+                Button(l10n.s.uninstallerAnother) { uninstaller.reset() }
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding(.top, 6)
             Spacer()
         }
         .padding(28)

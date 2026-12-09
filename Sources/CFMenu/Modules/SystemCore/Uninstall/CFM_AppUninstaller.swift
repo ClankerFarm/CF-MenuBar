@@ -57,6 +57,11 @@ final class AppUninstaller: ObservableObject {
         }
     }
 
+    struct TrashedBackupItem: Equatable {
+        let originalURL: URL
+        let trashedURL: URL
+    }
+
     @Published private(set) var phase: Phase = .empty
     @Published private(set) var target: Target?
     @Published private(set) var homebrewPackage: HomebrewPackage?
@@ -66,6 +71,35 @@ final class AppUninstaller: ObservableObject {
     /// selection or a reset clears it.
     @Published private(set) var refusal: UninstallerSupport.RefusedApp?
     @Published var items: [Leftover] = []
+    @Published private(set) var lastUninstallBatch: [TrashedBackupItem] = []
+
+    var canUndoLastUninstall: Bool {
+        !lastUninstallBatch.isEmpty && lastUninstallBatch.contains { FileManager.default.fileExists(atPath: $0.trashedURL.path) }
+    }
+
+    func undoLastUninstall() {
+        let batch = lastUninstallBatch
+        guard !batch.isEmpty else { return }
+        let fm = FileManager.default
+        var remaining: [TrashedBackupItem] = []
+        for entry in batch {
+            guard fm.fileExists(atPath: entry.trashedURL.path),
+                  !fm.fileExists(atPath: entry.originalURL.path) else {
+                continue
+            }
+            do {
+                try fm.createDirectory(at: entry.originalURL.deletingLastPathComponent(),
+                                       withIntermediateDirectories: true)
+                try fm.moveItem(at: entry.trashedURL, to: entry.originalURL)
+            } catch {
+                remaining.append(entry)
+            }
+        }
+        lastUninstallBatch = remaining
+        if remaining.isEmpty {
+            reset()
+        }
+    }
     private var allowedRemovalPaths = Set<String>()
     private var targetSelection: UninstallerSupport.Selection?
     private var targetTrashMove: UninstallerSupport.TrashMove?
@@ -432,6 +466,7 @@ final class AppUninstaller: ObservableObject {
                 }
                 return selection.isCurrent
             }
+            var trashedBatch: [TrashedBackupItem] = []
             for item in chosen {
                 guard targetAllowsRemoval(of: item) else {
                     failed.append(item)
@@ -469,7 +504,12 @@ final class AppUninstaller: ObservableObject {
                     continue
                 }
                 do {
-                    try fm.trashItem(at: item.url, resultingItemURL: nil)
+                    PackageReceiptScanner.bootoutUserLaunchAgentIfNeeded(at: item.url)
+                    var resultingURL: NSURL?
+                    try fm.trashItem(at: item.url, resultingItemURL: &resultingURL)
+                    if let restoredFrom = resultingURL as URL? {
+                        trashedBatch.append(TrashedBackupItem(originalURL: item.url, trashedURL: restoredFrom))
+                    }
                     if item.category == .app { removedTarget = true }
                     freed += item.size
                 } catch {
@@ -515,6 +555,7 @@ final class AppUninstaller: ObservableObject {
                 // The user may have dismissed the flow while files moved.
                 guard let self, self.phase == .removing else { return }
                 self.items = []
+                self.lastUninstallBatch = trashedBatch
                 self.phase = .done(freed: freed, failed: failed)
                 if trashMove == nil {
                     Self.removeCommandBarState(ofRemovedAppAt: targetURL, bundleID: targetBundleID)
@@ -663,13 +704,28 @@ final class AppUninstaller: ObservableObject {
         if let executable = info?["CFBundleExecutable"] as? String {
             displayNames.append(executable)
         }
-        let identity = UninstallerSupport.identity(
+        if !UninstallerAppRules.isSteamWrapper(at: appURL) {
+            displayNames.append(contentsOf: UninstallerAppRules.executableBinaryTokens(in: appURL))
+        }
+        var expandedBundleIDs = exclusiveBundleIDs
+        for bid in exclusiveBundleIDs {
+            expandedBundleIDs.formUnion(UninstallerAppRules.baseBundleIdentifiers(from: bid))
+        }
+        let appRule = UninstallerAppRules.rule(forBundleIDs: expandedBundleIDs)
+        if let appRule {
+            displayNames.append(contentsOf: appRule.includeTokens)
+        }
+        var identity = UninstallerSupport.identity(
             primaryBundleID: primaryBundleID,
-            bundleIDs: exclusiveBundleIDs,
+            bundleIDs: expandedBundleIDs,
             displayNames: displayNames,
             teamIDs: teamIDs,
             groupIDs: exclusiveGroupIDs
         )
+        if let appRule, !appRule.excludeTokens.isEmpty {
+            let excludedNormalized = Set(appRule.excludeTokens.map(UninstallerSupport.normalizedToken))
+            identity.nameTokens.subtract(excludedNormalized)
+        }
         let allowedRoots = scanRoots(home: home)
 
         let folders = UninstallerSupport.searchFolders(
@@ -697,6 +753,19 @@ final class AppUninstaller: ObservableObject {
         }
         guard !cancellation.isCancelled else { return [] }
         paths += matches.joined()
+
+        let receiptPkgIDs = PackageReceiptScanner.matchingPackageIDs(forBundleIDs: expandedBundleIDs)
+        for receiptURL in PackageReceiptScanner.candidatePaths(forPackageIDs: receiptPkgIDs) {
+            paths.append(ScanCandidate(
+                url: receiptURL,
+                category: .other,
+                ownerBundleID: primaryBundleID,
+                ownerGroupID: nil,
+                evidenceBundleID: nil,
+                confidence: .related,
+                include: false
+            ))
+        }
 
         // Last line of defense: nothing outside the scanned roots (or the app
         // bundle itself) may ever reach the removal list.
@@ -915,9 +984,18 @@ final class AppUninstaller: ObservableObject {
             teamIDs.insert(team)
         }
         var groupIDs: Set<String> = []
-        if let entitlements = dict[kSecCodeInfoEntitlementsDict] as? [String: Any],
-           let groups = entitlements["com.apple.security.application-groups"] as? [String] {
-            groupIDs.formUnion(groups.filter { !$0.isEmpty })
+        if let entitlements = dict[kSecCodeInfoEntitlementsDict] as? [String: Any] {
+            if let groups = entitlements["com.apple.security.application-groups"] as? [String] {
+                groupIDs.formUnion(groups.filter { !$0.isEmpty })
+            }
+            if let icloudContainers = entitlements["com.apple.developer.icloud-container-identifiers"] as? [String] {
+                for container in icloudContainers where !container.isEmpty {
+                    groupIDs.insert(container)
+                    if container.hasPrefix("iCloud.") {
+                        groupIDs.insert(String(container.dropFirst("iCloud.".count)))
+                    }
+                }
+            }
         }
         return (teamIDs, groupIDs)
     }

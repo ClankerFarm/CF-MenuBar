@@ -3,12 +3,12 @@
 # Copyright (c) 2026 ClankerFarm
 
 # Packages the built app into a styled, distributable DMG
-# (dist/CF-Menu-<version>.dmg): a window with the app icon, an arrow and
+# (dist/ClankerBar-<version>.dmg): a window with the app icon, an arrow and
 # the Applications folder for drag-and-drop install. Run ./build.sh first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_NAME="CF-Menu"
+APP_NAME="ClankerBar"
 APP="build/stage/$APP_NAME.app"
 VOLUME="$APP_NAME"
 STAGING=""
@@ -34,7 +34,7 @@ xattr -cr "$APP"
 codesign --verify --deep --strict "$APP"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-OUT="dist/CF-Menu-$VERSION.dmg"
+OUT="dist/ClankerBar-$VERSION.dmg"
 
 echo "▸ Rendering installer background…"
 swift -module-cache-path "${CLANG_MODULE_CACHE_PATH:-/tmp/clang-module-cache}" Tools/MakeDMGBackground.swift build/dmg-background.png

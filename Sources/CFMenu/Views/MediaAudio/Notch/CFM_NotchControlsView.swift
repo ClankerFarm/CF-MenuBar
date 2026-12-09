@@ -51,9 +51,7 @@ struct NotchControlsView: View {
     }
 
     @ViewBuilder private func level(_ item: NotchControlItem) -> some View {
-        if item == .volume {
-            NotchAudioControls(notch: service)
-        } else if item == .keyboardLight {
+        if item == .keyboardLight {
             NotchKeyboardLightControls()
         } else if brightnessEnabled {
             NotchBrightnessControls()
@@ -94,7 +92,6 @@ struct NotchControlsView: View {
     @ViewBuilder private func shortcut(_ item: NotchControlItem) -> some View {
         switch item {
         case .keepAwake: NotchAwakeButton()
-        case .microphone: NotchMicButton()
         case .screenshot:
             NotchActionTile(symbol: item.symbol, title: item.title(l10n)) {
                 service.perform { ScreenshotService.shared.capture() }
@@ -104,15 +101,13 @@ struct NotchControlsView: View {
             NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.showMetric(.network) }
         case .panel:
             NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.openAppPanel() }
-        case .mixer:
-            NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.select(.mixer) }
         case .commandBar:
             NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.perform { CommandBarService.shared.show() } }
         case .scratchpad:
             NotchActionTile(symbol: item.symbol, title: item.title(l10n), action: service.openScratchpad)
         case .timer: NotchTimerTile(service: service)
         case .calendar: NotchCalendarTile(service: service)
-        case .volume, .brightness, .keyboardLight, .music: EmptyView()
+        case .brightness, .keyboardLight, .music: EmptyView()
         }
     }
 }
@@ -120,99 +115,19 @@ struct NotchControlsView: View {
 extension NotchControlItem {
     func title(_ l10n: L10n) -> String {
         switch self {
-        case .volume: return FeatureStrings.notch(l10n.language).volume
         case .brightness: return FeatureStrings.notch(l10n.language).brightness
         case .keyboardLight: return FeatureStrings.brightness(l10n.language).keyboardLight
         case .keepAwake: return l10n.s.keepAwakeTitle
-        case .microphone: return l10n.s.micMuteName
         case .screenshot: return FeatureStrings.recentCaptures(l10n.language).screenshot
         case .recording: return FeatureStrings.recorder(l10n.language).pageTitle
         case .speedTest: return l10n.s.speedTestRun
         case .panel: return FeatureStrings.notch(l10n.language).panel
-        case .mixer: return l10n.s.mixerSection
         case .commandBar: return FeatureStrings.commandBar(l10n.language).pageTitle
         case .scratchpad: return FeatureStrings.scratchpad(l10n.language).pageTitle
         case .music: return NotchModule.music.title(l10n.language)
         case .timer: return NotchModule.timer.title(l10n.language)
         case .calendar: return NotchModule.calendar.title(l10n.language)
         }
-    }
-}
-
-struct NotchAudioControls: View {
-    @ObservedObject var notch: NotchService = .shared
-    @ObservedObject private var mixer = AppVolumeMixer.shared
-    @ObservedObject private var l10n = L10n.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var level: Double? { mixer.systemOutputVolume.map { mixer.systemOutputMuted == true ? 0 : $0 } }
-    private var deviceName: String {
-        mixer.outputDevices.first(where: { $0.uid == mixer.currentOutputDeviceUID })?.name ?? l10n.s.mixerSystemOutputTitle
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            mute
-            slider
-            NotchLevelChooser(title: l10n.s.mixerSystemOutputTitle, items: outputItems)
-                .accessibilityValue(deviceName)
-        }
-        .frame(height: 28)
-        .help(mixer.outputSwitchError ?? deviceName)
-    }
-
-    /// The level this control sets is already on screen, so the island's top
-    /// row stays in view instead of repeating it.
-    private func adjustOutput(volume: Double? = nil, muted: Bool? = nil) {
-        notch.noteOwnLevelAdjustment(.volume)
-        mixer.requestOutputAdjustment(volume: volume, muted: muted)
-    }
-
-    private var mute: some View {
-        Button {
-            if let muted = mixer.systemOutputMuted { adjustOutput(muted: !muted) }
-        } label: {
-            Image(systemName: mixer.systemOutputMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(mixer.systemOutputMuted == true ? Color.red : Color.white)
-                .contentTransition(.symbolEffect(.replace))
-                .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: mixer.systemOutputMuted)
-                .frame(width: 18, height: 18)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(NotchButtonStyle(cornerRadius: 6))
-        .disabled(!mixer.canToggleOutputMute)
-        .accessibilityLabel(mixer.systemOutputMuted == true ? l10n.s.actionUnmute : l10n.s.actionMute)
-    }
-
-    @ViewBuilder private var slider: some View {
-        if let level {
-            // In the island's top row the volume draws as slim as the song's
-            // position bar, keeping the full height to grab it by.
-            NotchLevelSlider(value: Binding(get: { level }, set: { adjustOutput(volume: $0) }),
-                             label: FeatureStrings.notch(l10n.language).volume, trackThickness: 8, easesChanges: true)
-                .frame(height: 24)
-        } else {
-            Text(l10n.s.mixerOutputUnavailable).font(.system(size: 10)).foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-        }
-    }
-
-    private var outputItems: [NotchMenuItem] { Self.outputItems(mixer: mixer, notch: notch, l10n: l10n) }
-
-    /// The outputs to choose from, and the mixer where the island has its
-    /// page; the player's output button lists the same.
-    static func outputItems(mixer: AppVolumeMixer, notch: NotchService, l10n: L10n) -> [NotchMenuItem] {
-        var items = mixer.outputDevices.filter(\.canBeDefaultOutput).map { device in
-            NotchMenuItem(title: device.name, checked: device.uid == mixer.currentOutputDeviceUID) {
-                _ = mixer.setUniversalOutputDeviceUID(device.uid)
-            }
-        }
-        if notch.modules.contains(.mixer) {
-            items.append(.separator)
-            items.append(NotchMenuItem(title: l10n.s.mixerSection, symbol: NotchModule.mixer.symbol) { notch.select(.mixer) })
-        }
-        return items
     }
 }
 
@@ -553,17 +468,6 @@ private struct NotchAwakeButton: View {
         NotchActionTile(symbol: service.isActive ? "cup.and.saucer.fill" : "cup.and.saucer",
                         title: l10n.s.keepAwakeTitle, active: service.isActive,
                         accent: .awake, action: service.toggle)
-    }
-}
-
-private struct NotchMicButton: View {
-    @ObservedObject private var service = MicMuteService.shared
-    @ObservedObject private var l10n = L10n.shared
-    var body: some View {
-        NotchActionTile(symbol: service.controlSymbol,
-                        title: service.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName,
-                        active: service.isMuted, accent: .alert, action: service.toggle)
-            .accessibilityValue(service.warning?.message ?? "")
     }
 }
 

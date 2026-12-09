@@ -201,7 +201,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         var tapID = AudioObjectID(0)
         guard let uuid = createPrivateAudioTap(pid == nil ? .stereoGlobalExcluding : .stereoMixdown,
                                                processes: objects as [NSNumber], deviceUID: nil,
-                                               name: "CF-Menu Recorder", muteBehavior: .unmuted, id: &tapID)
+                                               name: "ClankerBar Recorder", muteBehavior: .unmuted, id: &tapID)
         else { return false }
         self.tapID = tapID
         tapUID = uuid.uuidString
@@ -285,7 +285,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         guard aggregateID == 0, let clock,
               let hostUID = Self.hostDeviceUID() else { return }
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "CF-Menu Recorder",
+            kAudioAggregateDeviceNameKey: "ClankerBar Recorder",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceMainSubDeviceKey: hostUID,
@@ -320,9 +320,9 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
             now, input, inputTime, output, _ in
             // The device beneath the aggregate would otherwise play whatever
             // this memory last held.
-            MixerRender.silence(UnsafeMutableAudioBufferListPointer(output))
+            AudioTapRenderSupport.silence(UnsafeMutableAudioBufferListPointer(output))
             let inputBuffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-            guard let index = MixerRender.tapBufferIndex(in: inputBuffers, tapChannels: channels)
+            guard let index = AudioTapRenderSupport.tapBufferIndex(in: inputBuffers, tapChannels: channels)
             else { return }
             let buffer = inputBuffers[index]
             if !heard.value, RecorderAudioProbe.containsSound(buffer) { heard.raise() }
@@ -610,7 +610,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
                                      format: CMAudioFormatDescription,
                                      timescale: CMTimeScale,
                                      time: CMTime) -> CMSampleBuffer? {
-        let frames = MixerRender.frames(bytes: buffer.mDataByteSize, channels: buffer.mNumberChannels)
+        let frames = AudioTapRenderSupport.frames(bytes: buffer.mDataByteSize, channels: buffer.mNumberChannels)
         guard frames > 0 else { return nil }
         var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: timescale),
                                         presentationTimeStamp: time,
@@ -675,7 +675,7 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
     @available(macOS 14.4, *)
     private static func processObjects(for pid: pid_t, excluding own: AudioObjectID) -> [AudioObjectID] {
         var objects: [AudioObjectID] = []
-        for object in AppVolumeMixer.audioProcessObjects() where object != own {
+        for object in AudioTapRenderSupport.audioProcessObjects() where object != own {
             var owner: pid_t = -1
             guard read(object, kAudioProcessPropertyPID, &owner), owner > 0,
                   owner == pid || ResponsibleProcess.regularAppOwnerPid(of: owner) == pid
@@ -718,5 +718,281 @@ final class RecorderSystemAudioTap: @unchecked Sendable {
         var uid: CFString = "" as CFString
         guard read(defaultDevice, kAudioDevicePropertyDeviceUID, &uid) else { return nil }
         return uid as String
+    }
+}
+
+enum AudioListenerClients {
+    private struct Entry {
+        weak var owner: AnyObject?
+    }
+
+    private static let lock = NSLock()
+    private static var entries: [UInt: Entry] = [:]
+    private static var counter: UInt = 0
+
+    static func reserve(for owner: AnyObject) -> UnsafeMutableRawPointer {
+        lock.withLock {
+            counter &+= 1
+            if counter == 0 { counter = 1 }
+            entries[counter] = Entry(owner: owner)
+            return UnsafeMutableRawPointer(bitPattern: counter).unsafelyUnwrapped
+        }
+    }
+
+    static func owner(of client: UnsafeMutableRawPointer?) -> AnyObject? {
+        guard let client else { return nil }
+        return lock.withLock { entries[UInt(bitPattern: client)]?.owner }
+    }
+
+    static func forget(_ client: UnsafeMutableRawPointer) {
+        lock.withLock { entries[UInt(bitPattern: client)] = nil }
+    }
+}
+
+enum AudioTapRenderSupport {
+    static func silence(_ buffers: UnsafeMutableAudioBufferListPointer) {
+        for buffer in buffers {
+            guard let data = buffer.mData else { continue }
+            memset(data, 0, Int(buffer.mDataByteSize))
+        }
+    }
+
+    static func tapBufferIndex(in buffers: UnsafeMutableAudioBufferListPointer, tapChannels: Int) -> Int? {
+        guard !buffers.isEmpty else { return nil }
+        if buffers.count == 1 { return 0 }
+        return buffers.firstIndex { Int($0.mNumberChannels) == tapChannels } ?? (buffers.count - 1)
+    }
+
+    static func frames(bytes: UInt32, channels: UInt32) -> Int {
+        guard channels > 0 else { return 0 }
+        return Int(bytes) / (Int(channels) * MemoryLayout<Float>.size)
+    }
+
+    @available(macOS 14.4, *)
+    static func audioProcessObjects() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr,
+              size > 0 else { return [] }
+        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects) == noErr
+        else { return [] }
+        return objects
+    }
+}
+
+final class AtomicFloatBox {
+    private var bits: Int32
+
+    init(_ value: Float) {
+        bits = Int32(bitPattern: value.bitPattern)
+    }
+
+    var value: Float {
+        get {
+            Float(bitPattern: UInt32(bitPattern: OSAtomicAdd32Barrier(0, &bits)))
+        }
+        set {
+            let replacement = Int32(bitPattern: newValue.bitPattern)
+            while true {
+                let current = OSAtomicAdd32Barrier(0, &bits)
+                if OSAtomicCompareAndSwap32Barrier(current, replacement, &bits) { return }
+            }
+        }
+    }
+}
+
+final class TapLevelRamp {
+    private var applied: Float?
+    private var lastHostTime: UInt64?
+
+    func next(toward target: Float, hostTime: UInt64) -> Float {
+        let elapsed = lastHostTime.map { hostTime > $0 ? hostTime - $0 : 0 } ?? 0
+        lastHostTime = hostTime
+        let seconds = Double(AudioConvertHostTimeToNanos(elapsed)) / 1_000_000_000
+        let value: Float
+        if let applied {
+            let step = Float(min(1.0, max(0.0, seconds / 0.05)))
+            value = applied + (target - applied) * step
+        } else {
+            value = target
+        }
+        applied = value
+        return value
+    }
+}
+
+final class LevelCompensationWatch {
+    private var objects: [AudioObjectID]
+    private let excluded: Set<AudioObjectID>?
+    private let store: (Float) -> Void
+    private let listenLock = NSLock()
+    private var listenedObjects: [AudioObjectID] = []
+    private var listensToProcessList = false
+    private var client: UnsafeMutableRawPointer?
+    private let queue = DispatchQueue(label: "com.clankerfarm.cfmenu.audio.level", qos: .userInitiated)
+    private let firstRead = DispatchSemaphore(value: 0)
+    private static let firstReadWait = DispatchTimeInterval.milliseconds(50)
+    private static let teardownQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.name = "com.clankerfarm.cfmenu.audio.teardown"
+        q.maxConcurrentOperationCount = 1
+        return q
+    }()
+
+    private init(objects: [AudioObjectID], excluded: Set<AudioObjectID>? = nil, store: @escaping (Float) -> Void) {
+        self.objects = objects
+        self.excluded = excluded
+        self.store = store
+    }
+
+    static func started(objects: [AudioObjectID], store: @escaping (Float) -> Void) -> LevelCompensationWatch {
+        let watch = LevelCompensationWatch(objects: objects, store: store)
+        let client = Unmanaged.passRetained(watch).toOpaque()
+        for object in objects {
+            var address = Self.address
+            if AudioObjectAddPropertyListener(object, &address, Self.listener, client) == noErr {
+                watch.listenedObjects.append(object)
+            }
+        }
+        if watch.listenedObjects.isEmpty {
+            Unmanaged<LevelCompensationWatch>.fromOpaque(client).release()
+        } else {
+            watch.client = client
+        }
+        watch.queue.async {
+            watch.read()
+            watch.firstRead.signal()
+        }
+        return watch
+    }
+
+    static func started(everyProcessExcept excluded: [AudioObjectID],
+                        store: @escaping (Float) -> Void) -> LevelCompensationWatch {
+        let watch = LevelCompensationWatch(objects: [], excluded: Set(excluded), store: store)
+        let client = Unmanaged.passRetained(watch).toOpaque()
+        watch.client = client
+        if #available(macOS 14.4, *) {
+            var address = Self.processListAddress
+            watch.listensToProcessList = AudioObjectAddPropertyListener(
+                AudioObjectID(kAudioObjectSystemObject), &address, Self.listener, client) == noErr
+        }
+        watch.queue.async {
+            _ = watch.followProcessList()
+            watch.read()
+            watch.firstRead.signal()
+        }
+        return watch
+    }
+
+    func waitForFirstRead() {
+        _ = firstRead.wait(timeout: .now() + Self.firstReadWait)
+    }
+
+    func stop() {
+        Self.teardownQueue.addOperation { [weak self] in self?.stopListening() }
+    }
+
+    private func stopListening() {
+        let (client, listened, processList) = listenLock.withLock {
+            defer {
+                self.client = nil
+                listenedObjects.removeAll()
+                listensToProcessList = false
+            }
+            return (self.client, listenedObjects, listensToProcessList)
+        }
+        guard let client else { return }
+        var removedAll = true
+        for object in listened {
+            var address = Self.address
+            let status = AudioObjectRemovePropertyListener(object, &address, Self.listener, client)
+            if status != noErr && status != kAudioHardwareBadObjectError {
+                removedAll = false
+            }
+        }
+        if processList, #available(macOS 14.4, *) {
+            var address = Self.processListAddress
+            if AudioObjectRemovePropertyListener(AudioObjectID(kAudioObjectSystemObject), &address,
+                                                 Self.listener, client) != noErr {
+                removedAll = false
+            }
+        }
+        if removedAll { Unmanaged<LevelCompensationWatch>.fromOpaque(client).release() }
+    }
+
+    private func followProcessList() -> Bool {
+        guard let excluded, #available(macOS 14.4, *) else { return false }
+        let current = AudioTapRenderSupport.audioProcessObjects().filter { $0 != 0 && !excluded.contains($0) }
+        guard Set(current) != Set(objects) else { return false }
+        objects = current
+        return true
+    }
+
+    private func read() {
+        var defaultAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var outputID = AudioObjectID(0)
+        var outSize = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &defaultAddr, 0, nil, &outSize, &outputID
+        ) == noErr, outputID != 0 else {
+            store(1)
+            return
+        }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: kAudioObjectPropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(outputID, &address, 0, nil, &size) == noErr, size > 0 else {
+            store(1)
+            return
+        }
+        let raw = UnsafeMutableRawPointer.allocate(
+            byteCount: Int(size),
+            alignment: MemoryLayout<AudioBufferList>.alignment
+        )
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(outputID, &address, 0, nil, &size, raw) == noErr else {
+            store(1)
+            return
+        }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        let totalChannels = list.reduce(0) { $0 + Int($1.mNumberChannels) }
+        store(totalChannels > 2 ? Float(totalChannels) / 2.0 : 1.0)
+    }
+
+    private static let address = AudioObjectPropertyAddress(
+        mSelector: kAudioProcessPropertyDevices,
+        mScope: kAudioObjectPropertyScopeOutput,
+        mElement: kAudioObjectPropertyElementMain
+    )
+
+    @available(macOS 14.4, *)
+    private static let processListAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyProcessObjectList,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+
+    private static let listener: AudioObjectPropertyListenerProc = { object, _, _, client in
+        guard let client else { return noErr }
+        let watch = Unmanaged<LevelCompensationWatch>.fromOpaque(client).takeUnretainedValue()
+        watch.queue.async {
+            if object == AudioObjectID(kAudioObjectSystemObject) {
+                _ = watch.followProcessList()
+            }
+            watch.read()
+        }
+        return noErr
     }
 }

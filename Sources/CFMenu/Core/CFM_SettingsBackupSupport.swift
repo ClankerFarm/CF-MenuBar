@@ -12,7 +12,7 @@ enum SettingsBackupSupport {
     static let settingsKey = "settings"
     static let formatVersion = 1
 
-    /// `CF-Menu --export-settings FILE` and `CF-Menu --import-settings FILE`
+    /// `ClankerBar --export-settings FILE` and `ClankerBar --import-settings FILE`
     /// write and apply the same file as the buttons in Advanced settings.
     enum Command: Equatable {
         case export(path: String)
@@ -274,15 +274,7 @@ enum SettingsBackupSupport {
     /// leaves the marker out, so the relaunch after an import here converts
     /// the levels back to slider positions.
     private static func exportedAppVolumes(_ settings: [String: Any]) -> [String: Any] {
-        guard settings[DefaultsKey.appVolumesArePositions] as? Bool == true,
-              let positions = settings[DefaultsKey.appVolumes] as? [String: Any] else { return settings }
-        var result = settings
-        result[DefaultsKey.appVolumes] = positions.compactMapValues { value -> Double? in
-            guard let position = (value as? NSNumber)?.doubleValue, position.isFinite else { return nil }
-            return Double(MixerRoutingSupport.gain(forVolume: position))
-        }
-        result.removeValue(forKey: DefaultsKey.appVolumesArePositions)
-        return result
+        settings
     }
 
     /// A display mode this version does not offer, such as one kept by an

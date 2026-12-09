@@ -69,12 +69,10 @@ struct PanelQuickTogglesView: View {
 struct QuickTogglesList: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var toggles = QuickTogglesService.shared
-    @ObservedObject private var micMute = MicMuteService.shared
     @ObservedObject private var brightness = BrightnessService.shared
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(DefaultsKey.panelToggleDarkMode) private var showDarkMode = true
     @AppStorage(DefaultsKey.panelToggleKeyboardLight) private var showKeyboardLight = true
-    @AppStorage(DefaultsKey.panelToggleMicMute) private var showMicMute = true
     @AppStorage(DefaultsKey.panelToggleEmptyTrash) private var showEmptyTrash = true
     @AppStorage(DefaultsKey.panelToggleQuitAllApps) private var showQuitAllApps = true
     @AppStorage(DefaultsKey.panelToggleEjectDisks) private var showEjectDisks = true
@@ -152,7 +150,6 @@ struct QuickTogglesList: View {
         switch item {
         case .darkMode: return $showDarkMode
         case .keyboardLight: return $showKeyboardLight
-        case .micMute: return $showMicMute
         case .emptyTrash: return $showEmptyTrash
         case .quitAllApps: return $showQuitAllApps
         case .ejectDisks: return $showEjectDisks
@@ -193,18 +190,6 @@ struct QuickTogglesList: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: visibilityBinding(item))
-        case .micMute:
-            UtilityActionButton(title: micMute.isMuted ? l10n.s.micUnmuteName : l10n.s.micMuteName,
-                                caption: micMute.warning?.message ?? l10n.s.micMuteCaption,
-                                systemImage: micMute.controlSymbol,
-                                isEditing: editing,
-                                showsDragHandle: true,
-                                visibility: $showMicMute,
-                                needsAttention: micMute.warning != nil,
-                                shortcutHint: shortcutHint(.micMute),
-                                action: {
-                                    MicMuteService.shared.toggle()
-                                })
         case .emptyTrash:
             UtilityActionButton(title: strings.emptyTrashTitle,
                                 caption: caption(for: item, idle: strings.emptyTrashCaption),
