@@ -22,4 +22,4 @@ A macOS menu bar utility built by ClankerFarm for macOS 14+ (Apple Silicon).
 
 ## License
 
-Licensed under the [PolyForm Strict License 1.0.0](LICENSE.md). Third-party notices for vendored MIT components are preserved in `Resources/FinderNewFileTemplates/LICENSE-MenuWish.txt` and `Sources/CFMenuGIFCodec/vendor/cgif/LICENSE`.
+Licensed under the [PolyForm Strict License 1.0.0](LICENSE.md).
