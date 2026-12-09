@@ -27,7 +27,16 @@ struct MouseSettings: View {
     @AppStorage(DefaultsKey.focusFollowsMouseDelay) private var focusFollowsMouseDelay =
         FocusFollowsMouseSupport.defaultDelayMilliseconds
     @AppStorage(DefaultsKey.smoothScrollEnabled) private var smoothScrollEnabled = false
-    @AppStorage(DefaultsKey.smoothScrollStep) private var smoothScrollStep = SmoothScrollSupport.defaultStep
+    @AppStorage(DefaultsKey.smoothScrollStepDistance) private var smoothScrollStep = SmoothScrollSupport.defaultStep
+    @AppStorage(DefaultsKey.smoothScrollSpeed) private var smoothScrollSpeed = SmoothScrollSupport.defaultSpeed
+    @AppStorage(DefaultsKey.smoothScrollDuration) private var smoothScrollDuration = SmoothScrollSupport.defaultDuration
+    @AppStorage(DefaultsKey.smoothScrollVertical) private var smoothScrollVertical = true
+    @AppStorage(DefaultsKey.smoothScrollHorizontal) private var smoothScrollHorizontal = true
+    @AppStorage(DefaultsKey.smoothScrollSimulateTrackpad) private var smoothScrollSimulateTrackpad = false
+    @AppStorage(DefaultsKey.smoothScrollNormalizeTiming) private var smoothScrollNormalizeTiming = false
+    @AppStorage(DefaultsKey.smoothScrollDashModifier) private var smoothScrollDashModifier = ScrollModifierKey.option.rawValue
+    @AppStorage(DefaultsKey.smoothScrollToggleModifier) private var smoothScrollToggleModifier = ScrollModifierKey.shift.rawValue
+    @AppStorage(DefaultsKey.smoothScrollBlockModifier) private var smoothScrollBlockModifier = ScrollModifierKey.command.rawValue
     @AppStorage(DefaultsKey.mouseAccelerationDisabled) private var mouseAccelerationDisabled = false
     @AppStorage(DefaultsKey.linearScrollEnabled) private var linearScrollEnabled = false
     @AppStorage(DefaultsKey.linearScrollLines) private var linearScrollLines =
@@ -37,10 +46,6 @@ struct MouseSettings: View {
         ScrollHorizontalModifier.option
     @AppStorage(DefaultsKey.scrollSpeedMultiplier) private var scrollSpeedMultiplier =
         ScrollWheelSupport.defaultSpeedMultiplier
-    @AppStorage(DefaultsKey.smoothScrollResponse) private var smoothScrollResponse =
-        SmoothScrollSupport.defaultResponse
-    @AppStorage(DefaultsKey.smoothScrollCoast) private var smoothScrollCoast =
-        SmoothScrollSupport.defaultCoast
     @AppStorage(DefaultsKey.mouseNavigationEnabled) private var mouseNavigationEnabled = false
     @AppStorage(DefaultsKey.mouseButtonShortcutsEnabled) private var mouseButtonShortcutsEnabled = false
     @AppStorage(DefaultsKey.mouseSpacesGestureEnabled) private var spacesEnabled = false
@@ -378,27 +383,47 @@ struct MouseSettings: View {
             }
             if smoothScrollEnabled {
                 VStack(alignment: .leading, spacing: 10) {
-                    sliderRow(l10n.s.smoothScrollStepLabel,
+                    sliderRow("Step",
                               value: smoothScrollStepBinding,
-                              range: Double(SmoothScrollSupport.stepRange.lowerBound)
-                                  ... Double(SmoothScrollSupport.stepRange.upperBound),
-                              step: 10,
-                              readout: "\(SmoothScrollSupport.sanitizedStep(smoothScrollStep))")
+                              range: SmoothScrollSupport.stepRange,
+                              step: 0.5,
+                              readout: String(format: "%.2f", SmoothScrollSupport.sanitizedStep(smoothScrollStep)))
+                    sliderRow("Speed",
+                              value: smoothScrollSpeedBinding,
+                              range: SmoothScrollSupport.speedRange,
+                              step: 0.1,
+                              readout: String(format: "%.2f", SmoothScrollSupport.sanitizedSpeed(smoothScrollSpeed)))
+                    sliderRow("Duration",
+                              value: smoothScrollDurationBinding,
+                              range: SmoothScrollSupport.durationRange,
+                              step: 0.05,
+                              readout: String(format: "%.2f", SmoothScrollSupport.sanitizedDuration(smoothScrollDuration)))
+                    smoothScrollModifierPicker("Dash Key (5× Speed)", selection: $smoothScrollDashModifier)
+                    smoothScrollModifierPicker("Horizontal Scroll Key", selection: $smoothScrollToggleModifier)
+                    smoothScrollModifierPicker("Disable Smooth Key", selection: $smoothScrollBlockModifier)
                     DisclosureGroup(isExpanded: $smoothScrollMoreOptionsExpanded) {
-                        sliderRow(l10n.s.smoothScrollResponseLabel,
-                                  value: smoothScrollResponseBinding,
-                                  range: Double(SmoothScrollSupport.responseRange.lowerBound)
-                                      ... Double(SmoothScrollSupport.responseRange.upperBound),
-                                  step: 5,
-                                  readout: "\(SmoothScrollSupport.sanitizedResponse(smoothScrollResponse))%")
-                            .padding(.top, 6)
-                        sliderRow(l10n.s.smoothScrollCoastLabel,
-                                  value: smoothScrollCoastBinding,
-                                  range: Double(SmoothScrollSupport.coastRange.lowerBound)
-                                      ... Double(SmoothScrollSupport.coastRange.upperBound),
-                                  step: 5,
-                                  readout: "\(SmoothScrollSupport.sanitizedCoast(smoothScrollCoast))%")
-                            .padding(.top, 6)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Toggle("Smooth Vertical Scrolling", isOn: $smoothScrollVertical)
+                            Toggle("Smooth Horizontal Scrolling", isOn: $smoothScrollHorizontal)
+                            Toggle("Simulate Trackpad", isOn: $smoothScrollSimulateTrackpad)
+                            Toggle("Normalize Frame Timing", isOn: $smoothScrollNormalizeTiming)
+                            Button("Reset to Defaults") {
+                                smoothScrollStep = SmoothScrollSupport.defaultStep
+                                smoothScrollSpeed = SmoothScrollSupport.defaultSpeed
+                                smoothScrollDuration = SmoothScrollSupport.defaultDuration
+                                smoothScrollVertical = true
+                                smoothScrollHorizontal = true
+                                smoothScrollSimulateTrackpad = false
+                                smoothScrollNormalizeTiming = false
+                                smoothScrollDashModifier = ScrollModifierKey.option.rawValue
+                                smoothScrollToggleModifier = ScrollModifierKey.shift.rawValue
+                                smoothScrollBlockModifier = ScrollModifierKey.command.rawValue
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .padding(.top, 2)
+                        }
+                        .padding(.top, 6)
                     } label: {
                         Text(mouseClickDebounceText.moreOptions)
                             .font(.subheadline.weight(.medium))
@@ -407,6 +432,28 @@ struct MouseSettings: View {
                 }
                 .padding(.leading, settingsRowTextInset)
             }
+        }
+    }
+
+    private func smoothScrollModifierPicker(_ title: String, selection: Binding<String>) -> some View {
+        let modifierStrings = FeatureStrings.quitProtection(l10n.language)
+        let binding = Binding<ScrollModifierKey>(
+            get: { ScrollModifierKey(storageValue: selection.wrappedValue) },
+            set: { selection.wrappedValue = $0.rawValue }
+        )
+        return HStack(spacing: 16) {
+            Text(title)
+                .frame(width: 180, alignment: .leading)
+            Picker("", selection: binding) {
+                Text(l10n.s.shortcutNone).tag(ScrollModifierKey.none)
+                Text("⌥ \(modifierStrings.optionKey)").tag(ScrollModifierKey.option)
+                Text("⇧ \(modifierStrings.shiftKey)").tag(ScrollModifierKey.shift)
+                Text("⌃ \(modifierStrings.controlKey)").tag(ScrollModifierKey.control)
+                Text("⌘ \(l10n.s.scrollHorizontalCommandKey)").tag(ScrollModifierKey.command)
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel(title)
         }
     }
 
@@ -664,22 +711,22 @@ struct MouseSettings: View {
 
     private var smoothScrollStepBinding: Binding<Double> {
         Binding(
-            get: { Double(SmoothScrollSupport.sanitizedStep(smoothScrollStep)) },
-            set: { smoothScrollStep = Int($0) }
+            get: { SmoothScrollSupport.sanitizedStep(smoothScrollStep) },
+            set: { smoothScrollStep = SmoothScrollSupport.sanitizedStep($0) }
         )
     }
 
-    private var smoothScrollResponseBinding: Binding<Double> {
+    private var smoothScrollSpeedBinding: Binding<Double> {
         Binding(
-            get: { Double(SmoothScrollSupport.sanitizedResponse(smoothScrollResponse)) },
-            set: { smoothScrollResponse = Int($0) }
+            get: { SmoothScrollSupport.sanitizedSpeed(smoothScrollSpeed) },
+            set: { smoothScrollSpeed = SmoothScrollSupport.sanitizedSpeed($0) }
         )
     }
 
-    private var smoothScrollCoastBinding: Binding<Double> {
+    private var smoothScrollDurationBinding: Binding<Double> {
         Binding(
-            get: { Double(SmoothScrollSupport.sanitizedCoast(smoothScrollCoast)) },
-            set: { smoothScrollCoast = Int($0) }
+            get: { SmoothScrollSupport.sanitizedDuration(smoothScrollDuration) },
+            set: { smoothScrollDuration = SmoothScrollSupport.sanitizedDuration($0) }
         )
     }
 

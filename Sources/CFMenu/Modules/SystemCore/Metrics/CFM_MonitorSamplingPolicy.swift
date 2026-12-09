@@ -24,9 +24,6 @@ enum MonitorSamplingKind: String {
     /// pinned value keeps the chosen interval. Battery temperature alone and
     /// the temperature alerts stay on the slow stride.
     case temperatureMenuBar
-    case fanSpeed
-    /// Fan speed pinned to the menu bar keeps the chosen interval.
-    case fanSpeedMenuBar
     case connectedDevices
 }
 
@@ -95,18 +92,16 @@ enum MonitorSamplingPolicy {
             case .connectedDevices:
                 return 2
             case .cpu, .memory, .network, .disk, .power, .powerDraw, .gpuUsage, .gpuUsageMenuBar,
-                 .temperature, .temperatureMenuBar, .fanSpeed, .fanSpeedMenuBar:
+                 .temperature, .temperatureMenuBar:
                 return 1
             }
         }
 
         switch kind {
-        case .cpu, .memory, .network, .powerDraw, .gpuUsageMenuBar, .temperatureMenuBar, .fanSpeedMenuBar:
+        case .cpu, .memory, .network, .powerDraw, .gpuUsageMenuBar, .temperatureMenuBar:
             return 1
         case .gpuUsage:
             return 10
-        case .fanSpeed:
-            return 5
         case .connectedDevices:
             return 10
         case .power, .temperature:

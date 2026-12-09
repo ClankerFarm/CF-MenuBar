@@ -10,7 +10,7 @@ echo "▸ Checking repository hygiene…"
 import os, re, sys
 
 root = "."
-bad_pat = re.compile(r"vorss|3D485NHW29|Pedro\s+Gomes", re.I)
+bad_pat = re.compile(r"vorss|3D485NHW29|Pedro\s+Gomes|\bCaldis\b|com\.caldis", re.I)
 url_pat = re.compile(r"https?://[^\s\"'\''\)>\]`]+")
 
 allowed_url_prefixes = (

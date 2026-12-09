@@ -417,16 +417,6 @@ final class FeatureRuntime: ObservableObject {
         .monitorNetwork: { FeatureRuntime.syncMonitor() },
         .monitorDisk: { FeatureRuntime.syncMonitor() },
         .monitorPower: { FeatureRuntime.syncMonitor() },
-        .fanControl: {
-            SystemMonitor.shared.planDidChange()
-            let defaults = UserDefaults.standard
-            let needsRecovery = defaults.bool(forKey: DefaultsKey.fanControlRecoveryNeeded)
-            let hasRegisteredHelper = !(defaults.string(forKey: DefaultsKey.fanControlHelperVersion) ?? "").isEmpty
-            if needsRecovery || defaults.bool(forKey: DefaultsKey.fanControlUnregisterPending)
-                || (!AppFeature.fanControl.isAvailable && hasRegisteredHelper) {
-                FanControlService.shared.syncWithPreferences()
-            }
-        },
     ]
 
     private static func syncMonitor() {
@@ -444,13 +434,7 @@ extension AppFeature {
     /// Why this Mac cannot run the feature, ready to show. `nil` when it can,
     /// or when the feature depends on no hardware at all.
     var hardwareUnsupportedReason: String? {
-        switch self {
-        case .fanControl:
-            return FanControlHardware.hasControllableFan
-                ? nil : FeatureStrings.fanControl(L10n.shared.language).noFans
-        default:
-            return nil
-        }
+        nil
     }
 
     var isHardwareSupported: Bool { hardwareUnsupportedReason == nil }

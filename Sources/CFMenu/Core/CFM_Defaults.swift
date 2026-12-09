@@ -66,15 +66,22 @@ enum DefaultsKey {
     static let focusFollowsMouseWaitForStop = "focusFollowsMouseWaitForStop"
     static let focusFollowsMouseExceptions = "focusFollowsMouseExceptions"
     static let smoothScrollEnabled = "smoothScrollEnabled"
-    static let smoothScrollStep = "smoothScrollStep"      // pixels per wheel tick
+    static let smoothScrollStepDistance = "smoothScrollStepDistance"     // 0.01...100.0
+    static let smoothScrollSpeed = "smoothScrollSpeed"                   // 1.0...10.0
+    static let smoothScrollDuration = "smoothScrollDuration"             // 1.0...5.0
+    static let smoothScrollVertical = "smoothScrollVertical"
+    static let smoothScrollHorizontal = "smoothScrollHorizontal"
+    static let smoothScrollSimulateTrackpad = "smoothScrollSimulateTrackpad"
+    static let smoothScrollNormalizeTiming = "smoothScrollNormalizeTiming"
+    static let smoothScrollDashModifier = "smoothScrollDashModifier"     // none | option | shift | control | command
+    static let smoothScrollToggleModifier = "smoothScrollToggleModifier" // none | option | shift | control | command
+    static let smoothScrollBlockModifier = "smoothScrollBlockModifier"   // none | option | shift | control | command
     static let linearScrollEnabled = "linearScrollEnabled" // every mouse wheel notch scrolls the same lines (issue #403)
     static let linearScrollLines = "linearScrollLines"     // lines per wheel notch while linear scrolling is on
     static let scrollSpeedEnabled = "scrollSpeedEnabled"   // hold a modifier to multiply mouse wheel distance (issue #521)
     static let scrollSpeedModifier = "scrollSpeedModifier"
     static let scrollSpeedMultiplier = "scrollSpeedMultiplier"
     static let mouseAccelerationDisabled = "mouseAccelerationDisabled" // sets HIDMouseAcceleration to -1 for mice
-    static let smoothScrollResponse = "smoothScrollResponse" // 0...100, higher follows the wheel sooner
-    static let smoothScrollCoast = "smoothScrollCoast" // 0...100, higher coasts the same distance out longer
     static let mouseNavigationEnabled = "mouseNavigationEnabled" // side buttons trigger Back and Forward
     static let mouseButtonShortcutsEnabled = "mouseButtonShortcutsEnabled" // extra buttons press a key combination (issue #282)
     static let mouseButtonShortcuts = "mouseButtonShortcuts" // [button number: GlobalShortcut storage value]
@@ -433,7 +440,6 @@ enum DefaultsKey {
     static let menuBarPeripheralBattery = "menuBarPeripheralBattery"
     static let menuBarConnectedDevices = "menuBarConnectedDevices"
     static let menuBarPower = "menuBarPower"
-    static let menuBarFanSpeed = "menuBarFanSpeed"
     static let menuBarPreset = "menuBarPreset"           // dense
     static let menuBarMetricSpacing = "menuBarMetricSpacing" // standard | compact
     static let menuBarMetricAppearance = "menuBarMetricAppearance" // values | bars
@@ -460,23 +466,6 @@ enum DefaultsKey {
     static let monitorShowDisk = "monitorShowDisk"
     static let monitorShowPower = "monitorShowPower"
     static let monitorShowMixer = "monitorShowMixer"
-    static let panelShowFanControl = "panelShowFanControl"
-    static let fanControlMode = "fanControlMode"
-    static let fanControlCoolingLevel = "fanControlCoolingLevel"
-    static let fanControlCurves = "fanControlCurves"
-    // Re-apply the last manual speed or curve when the app opens and after wake.
-    static let fanControlResume = "fanControlResume"
-    // Machine-only: arm resume only after the helper releases this connection's control.
-    static let fanControlResumeConfiguration = "fanControlResumeConfiguration"
-    // Previous panel visibility key, read once by the migration below.
-    static let monitorShowFanControlBeta = "monitorShowFanControlBeta"
-    // Machine-only recovery state. A true value means the helper must confirm
-    // automatic fan control before this marker can be cleared.
-    static let fanControlRecoveryNeeded = "fanControlRecoveryNeeded"
-    static let fanControlUnregisterPending = "fanControlUnregisterPending"
-    static let fanControlInterruptedStop = "fanControlInterruptedStop"
-    static let fanControlDismissedStop = "fanControlDismissedStop"
-    static let fanControlHelperVersion = "fanControlHelperVersion"
     // System monitor — per-metric history graphs (each independently toggleable).
     static let monitorGraphCPU = "monitorGraphCPU"
     static let monitorGraphGPU = "monitorGraphGPU"
@@ -1263,7 +1252,7 @@ enum Defaults {
         "gpu", "gpuTemperature",
         "memory",
         "battery", "batteryTime", "batteryTemperature", "peripheralBattery",
-        "network", "diskUsage", "diskActivity", "connectedDevices", "power", "fanSpeed",
+        "network", "diskUsage", "diskActivity", "connectedDevices", "power",
     ]
     static let allowedMenuBarLabelStyles = ["compact", "classic"]
     static let allowedMenuBarMemoryStyles = ["dot", "percent", "both"]
@@ -1316,15 +1305,22 @@ enum Defaults {
         DefaultsKey.focusFollowsMouseRaise: true,
         DefaultsKey.focusFollowsMouseWaitForStop: true,
         DefaultsKey.smoothScrollEnabled: false,
-        DefaultsKey.smoothScrollStep: 40,
+        DefaultsKey.smoothScrollStepDistance: SmoothScrollSupport.defaultStep,
+        DefaultsKey.smoothScrollSpeed: SmoothScrollSupport.defaultSpeed,
+        DefaultsKey.smoothScrollDuration: SmoothScrollSupport.defaultDuration,
+        DefaultsKey.smoothScrollVertical: true,
+        DefaultsKey.smoothScrollHorizontal: true,
+        DefaultsKey.smoothScrollSimulateTrackpad: false,
+        DefaultsKey.smoothScrollNormalizeTiming: false,
+        DefaultsKey.smoothScrollDashModifier: ScrollModifierKey.option.rawValue,
+        DefaultsKey.smoothScrollToggleModifier: ScrollModifierKey.shift.rawValue,
+        DefaultsKey.smoothScrollBlockModifier: ScrollModifierKey.command.rawValue,
         DefaultsKey.linearScrollEnabled: false,
         DefaultsKey.linearScrollLines: ScrollWheelSupport.defaultLinesPerNotch,
         DefaultsKey.scrollSpeedEnabled: false,
         DefaultsKey.scrollSpeedModifier: ScrollHorizontalModifier.option.rawValue,
         DefaultsKey.scrollSpeedMultiplier: ScrollWheelSupport.defaultSpeedMultiplier,
         DefaultsKey.mouseAccelerationDisabled: false,
-        DefaultsKey.smoothScrollResponse: SmoothScrollSupport.defaultResponse,
-        DefaultsKey.smoothScrollCoast: SmoothScrollSupport.defaultCoast,
         DefaultsKey.mouseNavigationEnabled: false,
         DefaultsKey.mouseButtonShortcutsEnabled: false,
         DefaultsKey.mouseButtonShortcuts: [String: String](),
@@ -1749,7 +1745,6 @@ enum Defaults {
         DefaultsKey.menuBarDiskActivity: false,
         DefaultsKey.menuBarPeripheralBattery: false,
         DefaultsKey.menuBarConnectedDevices: false,
-        DefaultsKey.menuBarFanSpeed: false,
         DefaultsKey.menuBarPreset: "dense",
         DefaultsKey.menuBarMetricSpacing: "compact",  // owner's call: compact by default in 3.1.8
         DefaultsKey.menuBarMetricAppearance: "values",
@@ -1779,14 +1774,6 @@ enum Defaults {
         DefaultsKey.monitorShowDisk: true,
         DefaultsKey.monitorShowPower: true,
         DefaultsKey.monitorShowMixer: true,
-        DefaultsKey.panelShowFanControl: true,
-        DefaultsKey.fanControlMode: FanControlMode.system.rawValue,
-        DefaultsKey.fanControlCoolingLevel: FanControlPolicy.defaultCoolingLevel,
-        DefaultsKey.fanControlCurves: FanControlConfiguration.defaultCurvesStorage,
-        DefaultsKey.fanControlResume: false,
-        DefaultsKey.fanControlResumeConfiguration: "",
-        DefaultsKey.fanControlRecoveryNeeded: false,
-        DefaultsKey.fanControlHelperVersion: "",
         DefaultsKey.panelNavigationEnabled: true,
         DefaultsKey.monitorGraphCPU: true,
         DefaultsKey.monitorGraphGPU: true,
@@ -2116,7 +2103,6 @@ enum Defaults {
         migrateNotchAgentsOptIn(in: defaults)
         migrateExistingNotchDefaults(in: defaults)
         migrateLiquidGlassIsland(in: defaults)
-        migrateFanControlVisibility(in: defaults)
         migrateScrollInverterAxes(in: defaults)
         migrateLinearScrollAvailability(in: defaults)
         migrateWhatsAppDownloadsEnabled(in: defaults)
@@ -2404,19 +2390,6 @@ enum Defaults {
         defaults.set(true, forKey: AppFeature.linearScroll.availabilityKey)
     }
 
-
-    static func migrateFanControlVisibility(in defaults: UserDefaults) {
-        if let oldValue = defaults.object(forKey: DefaultsKey.monitorShowFanControlBeta) as? Bool {
-            if defaults.object(forKey: DefaultsKey.panelShowFanControl) == nil {
-                defaults.set(oldValue, forKey: DefaultsKey.panelShowFanControl)
-            }
-            if oldValue,
-               defaults.object(forKey: AppFeature.fanControl.availabilityKey) == nil {
-                defaults.set(true, forKey: AppFeature.fanControl.availabilityKey)
-            }
-        }
-        defaults.removeObject(forKey: DefaultsKey.monitorShowFanControlBeta)
-    }
 
     /// The "show the desktop app without windows" toggle became one choice of
     /// the windowless apps picker. Only an explicit off has to travel: the

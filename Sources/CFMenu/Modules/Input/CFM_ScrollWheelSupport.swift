@@ -195,10 +195,10 @@ enum ScrollWheelSupport {
     /// Marks a smooth glide so neither feature handles it twice if another
     /// input tool reinjects the targeted frame into the global event stream.
     /// Its direction and linear cap have already been applied.
-    static let syntheticTag: Int64 = 0x564F5253  // "VORS"
+    static let syntheticTag: Int64 = 0x43464D4E  // "CFMN"
     /// A redirected vertical wheel is not a physical side wheel. The session
     /// tap uses this marker to leave it out of side-wheel shortcut matching.
-    static let horizontalRedirectTag: Int64 = 0x564F5248  // "VORH"
+    static let horizontalRedirectTag: Int64 = 0x43464D48  // "CFMH"
 
     /// Points in one scroll line. The window server measures the fixed-point
     /// delta in lines, so an event that moved forty points reports four;

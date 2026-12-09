@@ -13,7 +13,6 @@ import UniformTypeIdentifiers
 struct PanelLayoutEditor: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var features = FeatureRuntime.shared
-    @AppStorage(DefaultsKey.panelShowFanControl) private var showFanControl = true
     @AppStorage(DefaultsKey.brightnessControlEnabled) private var brightnessEnabled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var order: [PanelSectionID] = PanelLayout.order
@@ -39,7 +38,6 @@ struct PanelLayoutEditor: View {
             }
         }
         .onAppear { order = PanelLayout.order }
-        .onChange(of: showFanControl) { _, _ in order = PanelLayout.order }
     }
 
     /// The picture with its one-line caption under it.
@@ -67,9 +65,7 @@ struct PanelLayoutEditor: View {
                                 isActive: previewSection == id,
                                 isHovered: hovered == id,
                                 isDragging: dragging == id,
-                                // Fan Control is governed by its own toggle on
-                                // Monitor, so it has no separate show/hide here.
-                                showsSwitch: id != .fanControl,
+                                showsSwitch: true,
                                 // Keep at least one section visible.
                                 canHide: visibleSections.count > 1,
                                 dragProvider: {
@@ -97,7 +93,6 @@ struct PanelLayoutEditor: View {
     private var editableOrder: [PanelSectionID] {
         order.filter {
             $0.isAvailable
-                && ($0 != .fanControl || showFanControl)
                 && ($0 != .brightness || brightnessEnabled)
         }
     }
@@ -127,11 +122,9 @@ private extension PanelSectionID {
         case .network: return text.sectionNetwork
         case .disk: return text.sectionDisks
         case .power: return text.sectionPower
-        case .fanControl: return text.sectionFanControl
         case .utilities: return text.sectionUtilities
         case .controls: return text.sectionControls
         case .toggles: return text.sectionToggles
-        case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).panelDescription
         }
     }
 }
