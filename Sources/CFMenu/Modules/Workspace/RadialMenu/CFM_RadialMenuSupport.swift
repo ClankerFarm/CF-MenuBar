@@ -557,7 +557,7 @@ enum RadialNowPlayingSupport {
         return (info[playbackRateKey] as? NSNumber)?.doubleValue ?? 0 > 0
     }
 
-    /// One reply from the Now Playing adapter (`Resources/now-playing.pl`):
+    /// One reply from the Now Playing adapter (`Resources/media-bridge.pl`):
     /// the MediaRemote metadata keys it forwards, plus the owning app and the
     /// remote's own playing flag, in the shape `snapshot(info:...)` reads.
     struct AdapterReply {

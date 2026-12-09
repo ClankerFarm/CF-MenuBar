@@ -91,13 +91,6 @@ final class NotchMusicService: ObservableObject {
 
     private init() {}
 
-    private static var adapter: [String]? {
-        guard let script = Bundle.main.url(forResource: "now-playing", withExtension: "pl"),
-              let library = Bundle.main.privateFrameworksURL?.appendingPathComponent("libCFMenuNowPlaying.dylib"),
-              FileManager.default.fileExists(atPath: library.path) else { return nil }
-        return [script.path, library.path]
-    }
-
     func start() {
         let includeOtherPlayers = UserDefaults.standard.bool(forKey: DefaultsKey.notchIncludeOtherPlayers)
         if wantsPlayback {
@@ -113,7 +106,7 @@ final class NotchMusicService: ObservableObject {
 
     private func launch() {
         guard wantsPlayback, process == nil else { return }
-        guard let arguments = Self.adapter else { connectionEnded(); return }
+        guard let arguments = NowPlayingAdapter.arguments() else { connectionEnded(); return }
         let process = Process()
         let output = Pipe()
         let input = Pipe()

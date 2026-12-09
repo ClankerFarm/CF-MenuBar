@@ -128,8 +128,7 @@ final class ShelfGestureMonitor {
                 }
             }
 
-            if defaults.bool(forKey: DefaultsKey.shelfNotchDropEnabled),
-               !NotchSupport.revealsShelfDrag() {
+            if defaults.bool(forKey: DefaultsKey.shelfNotchDropEnabled) {
                 updateNotchDragHover(at: mouseLocation)
             } else {
                 hideNotchOverlay()
@@ -151,8 +150,7 @@ final class ShelfGestureMonitor {
             if dragActive {
                 let mouseLocation = NSEvent.mouseLocation
                 if isHoveringNotch,
-                   defaults.bool(forKey: DefaultsKey.shelfNotchDropEnabled),
-                   !NotchSupport.revealsShelfDrag() {
+                   defaults.bool(forKey: DefaultsKey.shelfNotchDropEnabled) {
                     onNotchDropped?(mouseLocation)
                 }
             }

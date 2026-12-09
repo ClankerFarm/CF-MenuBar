@@ -232,6 +232,7 @@ enum DefaultsKey {
     static let shelfShakeSensitivity = "shelfShakeSensitivity"
     static let shelfModifierTriggerEnabled = "shelfModifierTriggerEnabled"
     static let shelfModifierTriggerKey = "shelfModifierTriggerKey"
+    static let notchFileDropEnabled = "notchFileDropEnabled"
     static let shelfNotchDropEnabled = "shelfNotchDropEnabled"
     static let shelfNotchDropHighlight = "shelfNotchDropHighlight"
     static let shelfDefaultLocation = "shelfDefaultLocation"
@@ -1458,6 +1459,7 @@ enum Defaults {
         DefaultsKey.shelfShakeSensitivity: "normal",
         DefaultsKey.shelfModifierTriggerEnabled: false,
         DefaultsKey.shelfModifierTriggerKey: "command",
+        DefaultsKey.notchFileDropEnabled: true,
         DefaultsKey.shelfNotchDropEnabled: false,
         DefaultsKey.shelfNotchDropHighlight: "hover",
         DefaultsKey.shelfDefaultLocation: "cursor",
@@ -2145,7 +2147,6 @@ enum Defaults {
         migrateNotchWatchAvailability(in: defaults)
         defaults.register(defaults: registeredDefaults)
         defaults.register(defaults: AppFeature.availabilityDefaults)
-        activateBetaChannelIfRunningBeta(in: defaults)
         installCompanionForBetaCommandBar(in: defaults)
         migrateLegacyMenuBarTemperatureMetric(in: defaults)
         migrateLegacySwitcherWindowShortcut(in: defaults)
@@ -2340,22 +2341,6 @@ enum Defaults {
         guard defaults.object(forKey: DefaultsKey.monitorPwrPeripherals) == nil else { return }
         defaults.set(defaults.bool(forKey: DefaultsKey.menuBarPeripheralBattery),
                      forKey: DefaultsKey.monitorPwrPeripherals)
-    }
-
-    /// When the user installs or runs a beta pre-release, activate the beta
-    /// channel default once so they seamlessly receive subsequent beta builds.
-    static func activateBetaChannelIfRunningBeta(in defaults: UserDefaults,
-                                                 version: String = AppInfo.version,
-                                                 isBeta: Bool = AppInfo.isBeta) {
-        let isPre = isBeta || {
-            let v = version.lowercased()
-            return v.contains("-beta") || v.contains("-rc") || v.contains("-alpha")
-        }()
-        guard isPre else { return }
-        let markerKey = "betaChannelActivatedFor.\(version)"
-        guard !defaults.bool(forKey: markerKey) else { return }
-        defaults.set(true, forKey: markerKey)
-        defaults.set(true, forKey: DefaultsKey.includeBetaUpdates)
     }
 
     /// On a beta, people with the Command Bar get the island's companion,

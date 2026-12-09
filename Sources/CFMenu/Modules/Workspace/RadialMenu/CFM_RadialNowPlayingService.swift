@@ -334,6 +334,15 @@ enum RadialNowPlayingApplication {
     }
 }
 
+enum NowPlayingAdapter {
+    static func arguments(in bundle: Bundle = .main) -> [String]? {
+        guard let script = bundle.url(forResource: "media-bridge", withExtension: "pl") else { return nil }
+        let library = bundle.bundleURL.appendingPathComponent("Contents/Frameworks/libCFMenuNowPlaying.dylib")
+        guard FileManager.default.fileExists(atPath: library.path) else { return nil }
+        return [script.path, library.path]
+    }
+}
+
 /// Reads Now Playing through `/usr/bin/perl` loading the adapter library
 /// (`Sources/NowPlayingAdapter`). Since macOS 15.4 MediaRemote answers only
 /// processes carrying Apple's signature; perl is one, the app is not. A
@@ -350,15 +359,12 @@ private final class MediaRemoteNowPlayingBridge {
     private static let replyTimeout: TimeInterval = 2.0
 
     func fetch(completion: @escaping (RadialNowPlayingSnapshot?) -> Void) {
-        guard let script = Bundle.main.url(forResource: "now-playing", withExtension: "pl"),
-              let library = Bundle.main.privateFrameworksURL?
-                .appendingPathComponent("libCFMenuNowPlaying.dylib"),
-              FileManager.default.fileExists(atPath: library.path) else {
+        guard let arguments = NowPlayingAdapter.arguments() else {
             completion(nil)
             return
         }
         queue.async {
-            let result = BoundedProcessRunner.run("/usr/bin/perl", [script.path, library.path],
+            let result = BoundedProcessRunner.run("/usr/bin/perl", arguments,
                                                   timeout: Self.replyTimeout,
                                                   maxOutputBytes: RadialNowPlayingSupport.maximumAdapterReplyBytes)
             guard result.status == 0, !result.timedOut,

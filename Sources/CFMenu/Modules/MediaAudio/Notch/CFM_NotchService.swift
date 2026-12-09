@@ -1248,7 +1248,8 @@ final class NotchService: ObservableObject {
         // Requested file work can continue while locked, but disabling its
         // feature must still cancel it before presentation resumes.
         NotchFileToolsService.shared.syncWithPreferences()
-        if !NotchFileToolsService.shared.offersMediaDrop { endFileDrop() }
+        if !NotchSupport.revealsShelfDrag() { dragPlaceholder = false }
+        if !NotchSupport.allowsFileDrop() || !NotchFileToolsService.shared.offersMediaDrop { endFileDrop() }
         // Paused while the island is away, the section still stops at once
         // when it is turned off.
         if !NotchAgentSupport.isEnabled() { AgentUsageService.shared.stop() }
@@ -2423,7 +2424,7 @@ final class NotchService: ObservableObject {
     func canAcceptFileDrop(_ pasteboard: NSPasteboard) -> Bool {
         // Leave file drags to the open media card as they cross the island's
         // edge. The Files page keeps its own Shelf / Optimize destination.
-        acceptsUserInteraction && captureControls == nil && modules.contains(.files)
+        NotchSupport.allowsFileDrop() && acceptsUserInteraction && captureControls == nil && modules.contains(.files)
             && !(directMediaDropWorkspace != nil && pasteboard.types?.contains(.fileURL) == true)
             && AppFeature.shelf.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.shelfEnabled)
@@ -4083,7 +4084,7 @@ final class NotchService: ObservableObject {
             windowHost?.setHoverHandler { [weak self] in self?.hover($0) }
             panel?.title = FeatureStrings.notch(L10n.shared.language).title
         }
-        if modules.contains(.files), AppFeature.shelf.isAvailable {
+        if NotchSupport.allowsFileDrop(), modules.contains(.files), AppFeature.shelf.isAvailable {
             windowHost?.setFileDropActions(NotchFileDropActions(
                 canAccept: { [weak self] pasteboard in
                     self?.canAcceptFileDrop(pasteboard) == true && !ShelfService.shared.isInternalDragActive

@@ -32,6 +32,7 @@ final class UpdateService: ObservableObject {
     /// Size the release advertises for the asset, used to bound the download.
     private var downloadExpectedBytes: Int64?
     private var refreshTimer: Timer?
+    private var checkID: UUID?
     private var notifiedVersion: String?   // last release we posted a notification for
     private var downloadSession: URLSession?
 
@@ -45,16 +46,26 @@ final class UpdateService: ObservableObject {
         }
     }
 
-    var includeBetaUpdates: Bool {
-        get {
-            if let explicit = UserDefaults.standard.object(forKey: DefaultsKey.includeBetaUpdates) as? Bool {
-                return explicit
-            }
-            return AppInfo.isBeta
+    private var includeBetaUpdates: Bool {
+        UserDefaults.standard.bool(forKey: DefaultsKey.includeBetaUpdates)
+    }
+
+    var isApplyingUpdate: Bool {
+        switch state {
+        case .downloading, .installing: return true
+        default: return false
         }
-        set {
-            UserDefaults.standard.set(newValue, forKey: DefaultsKey.includeBetaUpdates)
-        }
+    }
+
+    func updateChannelChanged() {
+        guard !AppInfo.isDeveloperBuild, !isApplyingUpdate else { return }
+        checkID = nil
+        downloadURL = nil
+        downloadExpectedBytes = nil
+        availableNotes = nil
+        lastChecked = nil
+        state = .idle
+        if autoCheckEnabled { check(manual: false) }
     }
 
     // MARK: - Scheduling
@@ -62,9 +73,6 @@ final class UpdateService: ObservableObject {
     /// Called at launch: checks shortly after start and then daily, if enabled.
     func startAutomaticChecks() {
         consumeInstallResult()
-        if AppInfo.isBeta && UserDefaults.standard.object(forKey: DefaultsKey.includeBetaUpdates) == nil {
-            UserDefaults.standard.set(true, forKey: DefaultsKey.includeBetaUpdates)
-        }
         // The local dev build never auto-updates, but can simulate the
         // "update available" UI via the `simulateUpdate` default, for testing.
         if AppInfo.isDeveloperBuild {
@@ -114,11 +122,16 @@ final class UpdateService: ObservableObject {
             return
         }
         if case .checking = state { return }
-        if case .downloading = state { return }
-        if case .installing = state { return }
+        guard !isApplyingUpdate else { return }
         state = .checking
+        downloadURL = nil
+        downloadExpectedBytes = nil
+        availableNotes = nil
 
-        let endpoint = includeBetaUpdates
+        let requestID = UUID()
+        checkID = requestID
+        let includeBetas = includeBetaUpdates
+        let endpoint = includeBetas
             ? "https://api.github.com/repos/\(repository)/releases?per_page=10"
             : "https://api.github.com/repos/\(repository)/releases/latest"
 
@@ -127,28 +140,34 @@ final class UpdateService: ObservableObject {
         request.setValue("ClankerBar/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             DispatchQueue.main.async {
+                guard self.checkID == requestID else { return }
+                self.checkID = nil
+                guard self.includeBetaUpdates == includeBetas else {
+                    self.updateChannelChanged()
+                    return
+                }
                 self.lastChecked = Date()
-                guard let data, error == nil else {
-                    self.availableNotes = nil
-                    self.state = .failed(error?.localizedDescription ?? "-")
+
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                // GitHub returns 404 for /releases/latest when no stable release exists.
+                if !includeBetas, status == 404 {
+                    self.state = .upToDate
+                    return
+                }
+                guard let data, error == nil, status == 200 else {
+                    self.state = .failed(error?.localizedDescription ?? "HTTP \(status)")
                     return
                 }
 
-                let releases: [GitHubRelease]
-                if self.includeBetaUpdates {
-                    releases = (try? JSONDecoder().decode([GitHubRelease].self, from: data)) ?? []
-                } else if let single = try? JSONDecoder().decode(GitHubRelease.self, from: data) {
-                    releases = [single]
-                } else {
-                    releases = []
-                }
-
-                guard !releases.isEmpty else {
-                    self.availableNotes = nil
-                    self.state = .failed(error?.localizedDescription ?? "-")
+                let decoder = JSONDecoder()
+                let releases = includeBetas
+                    ? try? decoder.decode([GitHubRelease].self, from: data)
+                    : (try? decoder.decode(GitHubRelease.self, from: data)).map { [$0] }
+                guard let releases else {
+                    self.state = .failed("Invalid release response")
                     return
                 }
 
@@ -167,7 +186,7 @@ final class UpdateService: ObservableObject {
                 if let chosen = UpdateServiceSupport.selectUpdate(
                     from: candidates,
                     currentVersion: AppInfo.version,
-                    includeBetas: self.includeBetaUpdates
+                    includeBetas: includeBetas
                 ) {
                     let versionClean = chosen.tagName.trimmingCharacters(in: CharacterSet(charactersIn: "vV "))
                     let allowedHosts = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
@@ -216,7 +235,7 @@ final class UpdateService: ObservableObject {
 
     func downloadAndInstall() {
         if AppInfo.isDeveloperBuild { return }  // never replace the local dev build over itself
-        guard let downloadURL else { return }
+        guard case .available = state, let downloadURL else { return }
         // Pre-flight BEFORE spending the download: a translocated app or one
         // running from a read-only volume (the mounted DMG) can never be
         // replaced in place, so say so now instead of after the download.

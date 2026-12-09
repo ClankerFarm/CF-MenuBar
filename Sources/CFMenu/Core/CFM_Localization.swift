@@ -3179,8 +3179,8 @@ extension Strings {
 
         updatesSection: "Updates",
         autoCheckToggle: "Check for updates automatically",
-        includeBetaUpdatesToggle: "Receive beta updates",
-        includeBetaUpdatesCaption: "Beta versions include features in development and may contain bugs or incomplete behavior.",
+        includeBetaUpdatesToggle: "Beta tester",
+        includeBetaUpdatesCaption: "Get notified about GitHub prereleases as well as stable releases. Prereleases may contain bugs.",
         betaBadgeLabel: "Beta",
         checkNowButton: "Check now",
         updateChecking: "Checking…",

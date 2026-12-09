@@ -2082,8 +2082,14 @@ enum NotchSupport {
         showsFiles(in: defaults) && defaults.bool(forKey: DefaultsKey.notchShelf)
     }
 
+    static func allowsFileDrop(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: DefaultsKey.notchFileDropEnabled)
+            && !defaults.bool(forKey: DefaultsKey.shelfNotchDropEnabled)
+    }
+
     static func revealsShelfDrag(in defaults: UserDefaults = .standard) -> Bool {
-        routesShelf(in: defaults) && defaults.bool(forKey: DefaultsKey.notchDragReveal)
+        allowsFileDrop(in: defaults) && routesShelf(in: defaults)
+            && defaults.bool(forKey: DefaultsKey.notchDragReveal)
     }
 
     static func routesCaptureControls(in defaults: UserDefaults = .standard) -> Bool {

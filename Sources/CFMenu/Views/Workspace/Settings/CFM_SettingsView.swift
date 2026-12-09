@@ -629,7 +629,7 @@ struct UpdatesView: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var updates = UpdateService.shared
     @AppStorage(DefaultsKey.autoCheckUpdates) private var autoCheck = true
-    @AppStorage(DefaultsKey.includeBetaUpdates) private var includeBetas = AppInfo.isBeta
+    @AppStorage(DefaultsKey.includeBetaUpdates) private var includeBetas = false
     @AppStorage(DefaultsKey.showReleaseNotesBeforeUpdate) private var showReleaseNotesFirst = true
     @AppStorage(DefaultsKey.releaseNotesOnUpdate) private var showWhatsNewAfter = true
 
@@ -642,8 +642,9 @@ struct UpdatesView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(l10n.s.includeBetaUpdatesToggle, isOn: $includeBetas)
-                    .onChange(of: includeBetas) { _, value in
-                        UpdateService.shared.includeBetaUpdates = value
+                    .disabled(updates.isApplyingUpdate)
+                    .onChange(of: includeBetas) { _, _ in
+                        updates.updateChannelChanged()
                     }
                 SettingsCaptionText(l10n.s.includeBetaUpdatesCaption)
             }

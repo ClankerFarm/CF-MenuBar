@@ -100,6 +100,8 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchRestingGlassTint) private var restingGlassTint = NotchRestingGlass.defaultTint
     @AppStorage(DefaultsKey.notchRestingGlassFrost) private var restingGlassFrost = NotchRestingGlass.defaultFrost
     @AppStorage(DefaultsKey.notchShelf) private var shelfWindow = true
+    @AppStorage(DefaultsKey.notchFileDropEnabled) private var fileDropEnabled = true
+    @AppStorage(DefaultsKey.shelfNotchDropEnabled) private var shelfNotchDropEnabled = false
     @AppStorage(DefaultsKey.notchDragReveal) private var dragReveal = true
     @AppStorage(DefaultsKey.notchCaptureControls) private var captureControls = true
     @AppStorage(DefaultsKey.notchQuickPanel) private var quickPanel = true
@@ -525,8 +527,15 @@ struct NotchSettings: View {
             }
         case .files:
             destination(text.files, symbol: "tray.full", value: $shelfWindow, available: AppFeature.shelf.isAvailable)
-            if shelfWindow { switchRow("hand.draw", text.dragReveal, isOn: $dragReveal) }
-            if AppFeature.mediaTools.isAvailable {
+            if shelfWindow, fileDropEnabled, !shelfNotchDropEnabled {
+                switchRow("hand.draw", text.dragReveal, isOn: $dragReveal)
+            }
+            switchRow("tray.and.arrow.down", "Drop files onto Dynamic Island",
+                      caption: shelfNotchDropEnabled ? "Shelf’s Drop to notch is enabled." : nil,
+                      isOn: Binding(get: { fileDropEnabled && !shelfNotchDropEnabled },
+                                    set: { fileDropEnabled = $0 }))
+                .disabled(shelfNotchDropEnabled || !AppFeature.shelf.isAvailable)
+            if fileDropEnabled && !shelfNotchDropEnabled && AppFeature.mediaTools.isAvailable {
                 Text(FeatureStrings.notchFiles(l10n.language).optimizeDropHint)
                     .font(.caption).foregroundStyle(.secondary)
             }

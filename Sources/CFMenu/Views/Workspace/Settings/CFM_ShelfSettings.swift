@@ -17,6 +17,7 @@ struct ShelfSettings: View {
     @AppStorage(DefaultsKey.shelfShakeSensitivity) private var shakeSensitivity = ShelfShakeSensitivity.normal.rawValue
     @AppStorage(DefaultsKey.shelfModifierTriggerEnabled) private var modifierEnabled = false
     @AppStorage(DefaultsKey.shelfModifierTriggerKey) private var modifierKey = ShelfModifierTrigger.command.rawValue
+    @AppStorage(DefaultsKey.notchFileDropEnabled) private var islandFileDropEnabled = true
     @AppStorage(DefaultsKey.shelfNotchDropEnabled) private var notchDropEnabled = false
     @AppStorage(DefaultsKey.shelfNotchDropHighlight) private var notchDropHighlight = ShelfNotchHighlightMode.hover.rawValue
     @AppStorage(DefaultsKey.shelfDefaultLocation) private var defaultLocation = ShelfDefaultLocation.cursor.rawValue
@@ -150,7 +151,10 @@ struct ShelfSettings: View {
             }
 
             Toggle("Drop to notch", isOn: $notchDropEnabled)
-                .onChange(of: notchDropEnabled) { _, _ in shelf.syncDragMonitor() }
+                .onChange(of: notchDropEnabled) { _, enabled in
+                    if enabled { islandFileDropEnabled = false }
+                    shelf.syncDragMonitor()
+                }
             if notchDropEnabled {
                 Picker("Notch highlight", selection: $notchDropHighlight) {
                     ForEach(ShelfNotchHighlightMode.allCases) { item in

@@ -2743,7 +2743,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             notes: UpdateService.shared.availableNotes,
             onUpdate: { [weak self] in
                 self?.updatePreviewWindow?.close()
-                UpdateService.shared.downloadAndInstall()
+                if case let .available(currentVersion) = UpdateService.shared.state, currentVersion == version {
+                    UpdateService.shared.downloadAndInstall()
+                }
             },
             onCancel: { [weak self] in
                 self?.updatePreviewWindow?.close()
