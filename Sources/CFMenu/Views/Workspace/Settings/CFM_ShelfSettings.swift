@@ -154,6 +154,7 @@ struct ShelfSettings: View {
                 .onChange(of: notchDropEnabled) { _, enabled in
                     if enabled { islandFileDropEnabled = false }
                     shelf.syncDragMonitor()
+                    NotchService.shared.syncWithPreferences()
                 }
             if notchDropEnabled {
                 Picker("Notch highlight", selection: $notchDropHighlight) {

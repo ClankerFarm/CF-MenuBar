@@ -813,11 +813,20 @@ final class ShelfTileView: NSView, NSDraggingSource {
         setDropTargeted(false)
     }
 
+    private var blocksExternalIslandDrop: Bool {
+        window is NotchPanel && !ShelfService.shared.isInternalDragActive && !NotchSupport.allowsFileDrop()
+    }
+
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        ShelfService.shared.canMergePasteboard(sender.draggingPasteboard, into: item.id)
+        guard !blocksExternalIslandDrop else { return false }
+        return ShelfService.shared.canMergePasteboard(sender.draggingPasteboard, into: item.id)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard !blocksExternalIslandDrop else {
+            setDropTargeted(false)
+            return false
+        }
         let merged = ShelfService.shared.merge(draggingInfo: sender, into: item.id)
         setDropTargeted(false)
         pendingRebuildAfterDrag = merged
@@ -839,7 +848,8 @@ final class ShelfTileView: NSView, NSDraggingSource {
     }
 
     private func mergeOperation(for sender: NSDraggingInfo) -> NSDragOperation {
-        guard ShelfService.shared.canMergePasteboard(sender.draggingPasteboard, into: item.id) else {
+        guard !blocksExternalIslandDrop,
+              ShelfService.shared.canMergePasteboard(sender.draggingPasteboard, into: item.id) else {
             return []
         }
         return ShelfService.shared.isInternalDragActive ? .move : .copy

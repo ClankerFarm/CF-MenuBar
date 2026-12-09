@@ -218,6 +218,7 @@ final class ShelfService: ObservableObject {
         }
         gestureMonitor.onNotchDropped = { [weak self] point in
             guard let self else { return }
+            NotchService.shared.suppressHoverForExternalNotchDrop()
             let session = self.createShelf(atCursor: point)
             _ = self.acceptDrop(NSPasteboard(name: .drag), into: session)
         }

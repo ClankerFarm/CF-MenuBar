@@ -1699,9 +1699,10 @@ final class NotchService: ObservableObject {
         if inside != wasInside, !inside { calendarJoinHovered = false }
         // A full hover opening goes straight from its resting size to the page.
         // The activity picker replaces that opening and keeps its hover response.
+        let mouseDown = NSEvent.pressedMouseButtons != 0
         let opensOnHover = hoverOpeningEnabled
             && UserDefaults.standard.bool(forKey: DefaultsKey.notchHoverExpands) && !showsCompactActivityPicker
-        let emphasize = inside && !hiddenInFullscreen && !hiddenUntilHover && !expanded && !peeking && !dragPlaceholder
+        let emphasize = inside && !mouseDown && !hiddenInFullscreen && !hiddenUntilHover && !expanded && !peeking && !dragPlaceholder
             && notice == nil && captureControls == nil && !opensOnHover
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if hoverEmphasized != emphasize || showedPicker != showsCompactActivityPicker || unnamesMusic {
@@ -1727,6 +1728,9 @@ final class NotchService: ObservableObject {
             // A dialog or menu keeps the island, not a banner the pointer left.
             if !inside { releaseNotification() }
             return
+        }
+        if mouseDown {
+            hoverWork?.cancel(); hoverWork = nil
         }
         // Overlapping tracking areas can report the same presence repeatedly.
         // Keep the first deadline until the pointer actually crosses the boundary.
@@ -1754,7 +1758,7 @@ final class NotchService: ObservableObject {
                 _ = holdNotification(id)
                 return
             }
-            guard !hoverState.suppressed, (notice == nil || hiddenUntilHover), !expanded, !peeking, !dragPlaceholder,
+            guard !mouseDown, !hoverState.suppressed, (notice == nil || hiddenUntilHover), !expanded, !peeking, !dragPlaceholder,
                   hoverOpeningEnabled else { return }
             if !hiddenInFullscreen, compactActivity != nil, compactActivityGeometry.compactActivityWingWidth > 0,
                !UserDefaults.standard.bool(forKey: DefaultsKey.notchHoverExpands) { return }
@@ -1764,7 +1768,7 @@ final class NotchService: ObservableObject {
                 // An opening that is no longer eligible keeps any following:
                 // an emphasis or a picker may still show, and the next move
                 // decides whether it is still needed.
-                guard self.running, !self.suspended, self.inside, !self.hoverState.suppressed,
+                guard self.running, !self.suspended, self.inside, NSEvent.pressedMouseButtons == 0, !self.hoverState.suppressed,
                       !self.expanded, !self.peeking, !self.pinned, !self.heldDrag, !self.keepsWorkingSurface,
                       !self.showsCompactActivityPicker,
                       self.captureControls == nil, (self.notice == nil || self.hiddenUntilHover), !self.dragPlaceholder,
@@ -1804,6 +1808,15 @@ final class NotchService: ObservableObject {
             let delay = NotchSupport.closeDelay()
             DispatchQueue.main.asyncAfter(deadline: .now() + (expanded || noticeExpanded ? delay : 0.12), execute: work)
         }
+    }
+
+    func suppressHoverForExternalNotchDrop() {
+        hoverWork?.cancel(); hoverWork = nil
+        let pointerInside = windowHost?.containsHover(NSEvent.mouseLocation) == true
+        if (expanded || peeking), !pinned {
+            collapse()
+        }
+        hoverState.close(pointerInside: pointerInside)
     }
 
     /// AppKit reports hover from the mouse moves it receives, and those can
