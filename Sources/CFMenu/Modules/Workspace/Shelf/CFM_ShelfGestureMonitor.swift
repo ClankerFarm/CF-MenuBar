@@ -15,6 +15,7 @@ final class ShelfGestureMonitor {
     var onNotchDropHoverChanged: ((Bool, NSRect?) -> Void)?
     var onNotchDropped: ((NSPoint) -> Void)?
     var isInternalDragActive: (() -> Bool)?
+    var isWindowDragActive: (() -> Bool)?
     var isExcludedApp: ((String?) -> Bool)?
 
     private var globalMonitor: Any?
@@ -85,6 +86,13 @@ final class ShelfGestureMonitor {
         let defaults = UserDefaults.standard
         guard defaults.bool(forKey: DefaultsKey.shelfEnabled) else {
             resetDragState()
+            return
+        }
+
+        if isWindowDragActive?() == true || event.window is ShelfPanel {
+            if dragActive {
+                resetDragState()
+            }
             return
         }
 

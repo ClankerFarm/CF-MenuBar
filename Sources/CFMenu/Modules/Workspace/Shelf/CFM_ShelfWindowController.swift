@@ -5,7 +5,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-final class ShelfPanel: NSPanel, ShelfPresentationWindow {
+final class ShelfPanel: OverlayPanel, ShelfPresentationWindow {
     let shelfPresentationID = UUID()
     weak var controller: ShelfWindowController?
 
@@ -38,6 +38,7 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
     private var dockCollapseWorkItem: DispatchWorkItem?
     private var instantActionsPanel: ShelfInstantActionsPanel?
     private var isPointerInside = false
+    private var isUserDraggingWindow = false
     private var isSnapping = false
     private var preDockFrame: NSRect?
     private var preDetailOrigin: NSPoint?
@@ -60,15 +61,22 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isMovable = true
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.acceptsMouseMovedEvents = true
         syncCollectionBehavior()
 
+        let container = ShelfPanelContainerView(frame: NSRect(origin: .zero, size: initialFrame.size))
+        container.session = session
+        container.controller = self
+        container.autoresizingMask = [.width, .height]
+
         let rootView = ShelfRootContainerView(session: session, controller: self)
         let hosting = NSHostingView(rootView: rootView)
-        hosting.frame = NSRect(origin: .zero, size: initialFrame.size)
+        hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
-        panel.contentView = hosting
+        container.addSubview(hosting)
+
+        panel.contentView = container
 
         observeSession()
     }
@@ -295,10 +303,16 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
         retractWorkItem = nil
     }
 
-    // MARK: - Pointer & Snapping
+    // MARK: - Pointer, Dragging & Snapping
 
     func setPointerInside(_ inside: Bool) {
+        if !inside && isUserDraggingWindow {
+            return
+        }
         isPointerInside = inside
+        withAnimation(.easeInOut(duration: 0.14)) {
+            session.isHovered = inside
+        }
         if inside {
             cancelRetract()
             dockCollapseWorkItem?.cancel()
@@ -316,28 +330,94 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func windowDidMove(_ notification: Notification) {
-        guard !isSnapping else { return }
-        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
-        if NSEvent.pressedMouseButtons != 0 {
-            preDetailOrigin = nil
-            if let edge = session.dockedEdge, session.isDockExpanded,
-               let visible = screen?.visibleFrame {
-                let draggedOut = (edge == .left && panel.frame.minX > visible.minX + 40)
-                    || (edge == .right && panel.frame.maxX < visible.maxX - 40)
-                if draggedOut {
-                    session.dockedEdge = nil
-                    session.isDockExpanded = false
-                    session.isRetracted = false
-                    preDockFrame = nil
-                }
+    func beginInteractiveWindowDrag(with initialEvent: NSEvent) {
+        guard initialEvent.type == .leftMouseDown, !isUserDraggingWindow else { return }
+        cancelTimers()
+        hideInstantActions()
+
+        var startMouse = NSEvent.mouseLocation
+        var startOrigin = panel.frame.origin
+        var didMove = false
+
+        isUserDraggingWindow = true
+        ShelfService.shared.beginWindowDrag()
+        NSCursor.closedHand.push()
+        defer {
+            NSCursor.pop()
+            isUserDraggingWindow = false
+            ShelfService.shared.endWindowDrag()
+            setPointerInside(panel.isVisible && panel.frame.contains(NSEvent.mouseLocation))
+            if didMove {
+                finishInteractiveWindowDrag()
             }
         }
-        guard session.dockedEdge == nil || session.isDockExpanded,
-              UserDefaults.standard.bool(forKey: DefaultsKey.shelfSnapWindows),
-              !NSEvent.modifierFlags.contains(.command) else { return }
 
-        guard let screen else { return }
+        while panel.isVisible {
+            if let nextEvent = NSApp.nextEvent(
+                matching: [.leftMouseDragged, .leftMouseUp],
+                until: Date(timeIntervalSinceNow: 0.1),
+                inMode: .eventTracking,
+                dequeue: true
+            ) {
+                if nextEvent.type == .leftMouseUp {
+                    break
+                }
+                let currentMouse = NSEvent.mouseLocation
+                let dx = currentMouse.x - startMouse.x
+                let dy = currentMouse.y - startMouse.y
+                if !didMove && hypot(dx, dy) < 1.5 {
+                    continue
+                }
+                if !didMove {
+                    didMove = true
+                    preDetailOrigin = nil
+                }
+                if session.dockedEdge != nil && !session.isDockExpanded {
+                    if hypot(dx, dy) >= 8 {
+                        session.dockedEdge = nil
+                        session.isDockExpanded = false
+                        session.isRetracted = false
+                        preDockFrame = nil
+                        let size = Self.compactSize
+                        let expandedOrigin = NSPoint(
+                            x: currentMouse.x - size.width / 2,
+                            y: currentMouse.y - size.height / 2
+                        )
+                        panel.setFrame(NSRect(origin: expandedOrigin, size: size), display: true)
+                        startMouse = currentMouse
+                        startOrigin = expandedOrigin
+                    }
+                    continue
+                }
+                panel.setFrameOrigin(NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy))
+                undockIfDraggedAwayFromEdge()
+            } else if (NSEvent.pressedMouseButtons & 1) == 0 {
+                break
+            }
+        }
+    }
+
+    private func undockIfDraggedAwayFromEdge() {
+        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+        if let edge = session.dockedEdge, session.isDockExpanded,
+           let visible = screen?.visibleFrame {
+            let draggedOut = (edge == .left && panel.frame.minX > visible.minX + 36)
+                || (edge == .right && panel.frame.maxX < visible.maxX - 36)
+            if draggedOut {
+                session.dockedEdge = nil
+                session.isDockExpanded = false
+                session.isRetracted = false
+                preDockFrame = nil
+            }
+        }
+    }
+
+    private func finishInteractiveWindowDrag() {
+        guard session.dockedEdge == nil,
+              UserDefaults.standard.bool(forKey: DefaultsKey.shelfSnapWindows),
+              !NSEvent.modifierFlags.contains(.command),
+              let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
+
         let visible = screen.visibleFrame
         var frame = panel.frame
         let threshold: CGFloat = 14
@@ -360,7 +440,6 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
             snapped = true
         }
 
-        // Align with sibling shelf windows
         for other in ShelfService.shared.otherWindowFrames(excluding: session.id) {
             if abs(frame.minX - other.minX) < threshold {
                 frame.origin.x = other.minX
@@ -374,8 +453,20 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
 
         if snapped {
             isSnapping = true
-            panel.setFrame(frame, display: true)
-            isSnapping = false
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.14
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(frame, display: true)
+            }, completionHandler: { [weak self] in
+                self?.isSnapping = false
+            })
+        }
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard !isSnapping, !isUserDraggingWindow else { return }
+        if NSEvent.pressedMouseButtons != 0 {
+            preDetailOrigin = nil
         }
     }
 
@@ -504,5 +595,78 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
         retractWorkItem = nil
         dockCollapseWorkItem?.cancel()
         dockCollapseWorkItem = nil
+    }
+}
+
+private final class ShelfPanelContainerView: NSView {
+    weak var session: ShelfSession?
+    weak var controller: ShelfWindowController?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        registerForDraggedTypes(ShelfService.tileDropTypes)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        controller?.setPointerInside(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        controller?.setPointerInside(false)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 {
+            controller?.handleDoubleClickEdge()
+            return
+        }
+        controller?.beginInteractiveWindowDrag(with: event)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let session else { return [] }
+        if session.dockedEdge != nil && !session.isDockExpanded {
+            controller?.expandDocked()
+        }
+        guard ShelfService.shared.canAcceptPasteboard(sender.draggingPasteboard) else { return [] }
+        session.isDropTargeted = true
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let session,
+              ShelfService.shared.canAcceptPasteboard(sender.draggingPasteboard) else { return [] }
+        session.isDropTargeted = true
+        return .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        session?.isDropTargeted = false
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let session else { return false }
+        session.isDropTargeted = false
+        let accepted = ShelfService.shared.acceptDrop(sender.draggingPasteboard, into: session)
+        if accepted {
+            controller?.scheduleRetractAfterDropIfNeeded()
+        }
+        return accepted
     }
 }

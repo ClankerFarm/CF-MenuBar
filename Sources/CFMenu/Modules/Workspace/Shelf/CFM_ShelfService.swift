@@ -53,6 +53,17 @@ final class ShelfService: ObservableObject {
     @Published private(set) var contentRevision: Int = 0
     @Published private(set) var isInternalDragActive: Bool = false
 
+    private var activeWindowDragCount: Int = 0
+    var isWindowDragActive: Bool { activeWindowDragCount > 0 }
+
+    func beginWindowDrag() {
+        activeWindowDragCount += 1
+    }
+
+    func endWindowDrag() {
+        activeWindowDragCount = max(0, activeWindowDragCount - 1)
+    }
+
     var visibleItems: [Item] { items }
     var itemCount: Int { items.count }
     var hasFilesForActions: Bool { items.contains(where: \.holdsFile) }
@@ -208,6 +219,9 @@ final class ShelfService: ObservableObject {
     private func configureGestureMonitor() {
         gestureMonitor.isInternalDragActive = { [weak self] in
             self?.isInternalDragActive ?? false
+        }
+        gestureMonitor.isWindowDragActive = { [weak self] in
+            self?.isWindowDragActive ?? false
         }
         gestureMonitor.isExcludedApp = { [weak self] bundleID in
             guard let bundleID, let self else { return false }

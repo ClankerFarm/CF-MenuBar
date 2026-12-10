@@ -8,7 +8,6 @@ struct ShelfRootContainerView: View {
     @ObservedObject var session: ShelfSession
     weak var controller: ShelfWindowController?
 
-    @State private var isHovered = false
     @AppStorage(DefaultsKey.shelfColorLabelsEnabled) private var colorLabelsEnabled = true
 
     private var isDockedCollapsed: Bool {
@@ -23,18 +22,6 @@ struct ShelfRootContainerView: View {
                 mainCardView
             }
         }
-        .background(
-            ShelfHoverAndDropOverlay(
-                session: session,
-                controller: controller,
-                onHoverChanged: { hovered in
-                    withAnimation(.easeInOut(duration: 0.14)) {
-                        isHovered = hovered
-                    }
-                    controller?.setPointerInside(hovered)
-                }
-            )
-        )
     }
 
     private var dockedTabView: some View {
@@ -51,14 +38,16 @@ struct ShelfRootContainerView: View {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(.white.opacity(0.24), lineWidth: 0.75)
                 )
+                .allowsHitTesting(false)
 
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(tint == .clear ? Color.secondary.opacity(0.65) : tint)
                 .frame(width: 4, height: 34)
                 .offset(x: edge == .left ? 2 : -2)
+                .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(false)
+        .overlay(ShelfWindowDragHandle(controller: controller))
     }
 
     private var mainCardView: some View {
@@ -79,7 +68,7 @@ struct ShelfRootContainerView: View {
             }
 
             if session.isDetailOpen {
-                ShelfDetailView(session: session)
+                ShelfDetailView(session: session, controller: controller)
             } else {
                 compactCardContent
             }
@@ -111,23 +100,35 @@ struct ShelfRootContainerView: View {
 
     private var compactCardContent: some View {
         VStack(spacing: 0) {
-            compactHeader
-                .padding(.top, 8)
-                .padding(.horizontal, 10)
+            ShelfWindowDragHandle(controller: controller)
+                .frame(height: 8)
 
-            Spacer(minLength: 4)
+            compactHeader
+                .frame(height: 22)
+                .padding(.horizontal, 10)
 
             if session.items.isEmpty {
                 emptyStateView
             } else {
-                fannedStackView
+                VStack(spacing: 0) {
+                    ShelfWindowDragHandle(controller: controller)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 4, maxHeight: .infinity)
+                    HStack(spacing: 0) {
+                        ShelfWindowDragHandle(controller: controller)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        fannedStackView
+                        ShelfWindowDragHandle(controller: controller)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(height: 86)
+                    ShelfWindowDragHandle(controller: controller)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 4, maxHeight: .infinity)
+                }
             }
 
-            Spacer(minLength: 4)
-
             compactFooter
-                .padding(.bottom, 10)
-                .padding(.horizontal, 12)
         }
         .overlay(alignment: .bottom) {
             if let message = session.statusMessage {
@@ -138,13 +139,14 @@ struct ShelfRootContainerView: View {
                     .padding(.vertical, 4)
                     .background(.regularMaterial, in: Capsule())
                     .padding(.bottom, 34)
+                    .allowsHitTesting(false)
                     .transition(.opacity)
             }
         }
     }
 
     private var compactHeader: some View {
-        let showControls = isHovered || session.isPinned || session.alwaysShowIndicator
+        let showControls = session.isHovered || session.isPinned || session.alwaysShowIndicator
         return HStack(spacing: 6) {
             Button {
                 let clear = NSEvent.modifierFlags.contains(.option)
@@ -158,19 +160,27 @@ struct ShelfRootContainerView: View {
             }
             .buttonStyle(.plain)
             .help("Close the shelf (hold Option to clear shelf content)")
-            .opacity(isHovered || session.isOptionHeld ? 1 : 0)
+            .opacity(session.isHovered || session.isOptionHeld ? 1 : 0)
 
-            Spacer()
-
-            if activeTintColor != .clear && (session.alwaysShowIndicator || isHovered) {
-                Circle()
-                    .fill(activeTintColor)
-                    .frame(width: 8, height: 8)
+            ZStack {
+                if activeTintColor != .clear && (session.alwaysShowIndicator || session.isHovered) {
+                    Circle()
+                        .fill(activeTintColor)
+                        .frame(width: 8, height: 8)
+                        .allowsHitTesting(false)
+                } else {
+                    Capsule()
+                        .fill(Color.primary.opacity(session.isHovered ? 0.34 : 0.18))
+                        .frame(width: 28, height: 3.5)
+                        .allowsHitTesting(false)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(ShelfWindowDragHandle(controller: controller))
 
             Button {
                 session.isPinned.toggle()
-                if !session.isPinned, session.dockedEdge != nil, !isHovered {
+                if !session.isPinned, session.dockedEdge != nil, !session.isHovered {
                     controller?.collapseDocked()
                 }
             } label: {
@@ -196,32 +206,41 @@ struct ShelfRootContainerView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .help("Perform tasks with the files in the shelf")
-            .opacity(isHovered ? 1 : 0)
+            .opacity(session.isHovered ? 1 : 0)
         }
-        .animation(.easeInOut(duration: 0.12), value: isHovered)
+        .animation(.easeInOut(duration: 0.12), value: session.isHovered)
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "tray.and.arrow.down")
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.secondary)
-                .allowsHitTesting(false)
-            Text("Drop files here")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .allowsHitTesting(false)
+        let hasRecent = !ShelfService.shared.recentShelves.isEmpty
+        return ZStack {
+            VStack(spacing: 8) {
+                Image(systemName: "tray.and.arrow.down")
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(.secondary)
+                Text("Drop files here")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, hasRecent ? 24 : 0)
+            .allowsHitTesting(false)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(ShelfWindowDragHandle(controller: controller))
 
-            if !ShelfService.shared.recentShelves.isEmpty {
-                Button {
-                    ShelfService.shared.restoreLastClosedShelf(into: session)
-                } label: {
-                    Label("Restore", systemImage: "arrow.uturn.backward")
-                        .font(.system(size: 10.5, weight: .medium))
+            if hasRecent {
+                VStack {
+                    Spacer()
+                    Button {
+                        ShelfService.shared.restoreLastClosedShelf(into: session)
+                    } label: {
+                        Label("Restore", systemImage: "arrow.uturn.backward")
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Restore previous shelf")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                .help("Restore previous shelf")
+                .padding(.bottom, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -267,7 +286,7 @@ struct ShelfRootContainerView: View {
                     .offset(x: 34, y: -32)
             }
         }
-        .frame(width: 112, height: 96)
+        .frame(width: 96, height: 86)
         .overlay(
             ShelfStackDragSourceOverlay(
                 session: session,
@@ -291,6 +310,9 @@ struct ShelfRootContainerView: View {
         }
         .frame(maxWidth: .infinity)
         .allowsHitTesting(false)
+        .padding(.bottom, 10)
+        .padding(.horizontal, 12)
+        .overlay(ShelfWindowDragHandle(controller: controller))
     }
 
     private var recentActionsOverlay: some View {
@@ -445,60 +467,30 @@ private struct ShelfCustomizePopover: View {
     }
 }
 
-// MARK: - AppKit Hover, Window Drag, Edge Double-Click & Inbound Drop Overlay
+// MARK: - AppKit Window Drag Handle
 
-private struct ShelfHoverAndDropOverlay: NSViewRepresentable {
-    let session: ShelfSession
+struct ShelfWindowDragHandle: NSViewRepresentable {
     weak var controller: ShelfWindowController?
-    let onHoverChanged: (Bool) -> Void
 
-    func makeNSView(context: Context) -> ShelfSurfaceNSView {
-        let view = ShelfSurfaceNSView()
-        view.session = session
+    func makeNSView(context: Context) -> ShelfWindowDragNSView {
+        let view = ShelfWindowDragNSView()
         view.controller = controller
-        view.onHoverChanged = onHoverChanged
         return view
     }
 
-    func updateNSView(_ nsView: ShelfSurfaceNSView, context: Context) {
-        nsView.session = session
+    func updateNSView(_ nsView: ShelfWindowDragNSView, context: Context) {
         nsView.controller = controller
-        nsView.onHoverChanged = onHoverChanged
     }
 }
 
-private final class ShelfSurfaceNSView: NSView {
-    weak var session: ShelfSession?
+final class ShelfWindowDragNSView: NSView {
     weak var controller: ShelfWindowController?
-    var onHoverChanged: ((Bool) -> Void)?
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        registerForDraggedTypes(ShelfService.tileDropTypes)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
 
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach { removeTrackingArea($0) }
-        addTrackingArea(NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        ))
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        onHoverChanged?(true)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        onHoverChanged?(false)
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .openHand)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -506,38 +498,7 @@ private final class ShelfSurfaceNSView: NSView {
             controller?.handleDoubleClickEdge()
             return
         }
-        window?.performDrag(with: event)
-    }
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard let session else { return [] }
-        if session.dockedEdge != nil && !session.isDockExpanded {
-            controller?.expandDocked()
-        }
-        guard ShelfService.shared.canAcceptPasteboard(sender.draggingPasteboard) else { return [] }
-        session.isDropTargeted = true
-        return .copy
-    }
-
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard let session,
-              ShelfService.shared.canAcceptPasteboard(sender.draggingPasteboard) else { return [] }
-        session.isDropTargeted = true
-        return .copy
-    }
-
-    override func draggingExited(_ sender: NSDraggingInfo?) {
-        session?.isDropTargeted = false
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let session else { return false }
-        session.isDropTargeted = false
-        let accepted = ShelfService.shared.acceptDrop(sender.draggingPasteboard, into: session)
-        if accepted {
-            controller?.scheduleRetractAfterDropIfNeeded()
-        }
-        return accepted
+        controller?.beginInteractiveWindowDrag(with: event)
     }
 }
 

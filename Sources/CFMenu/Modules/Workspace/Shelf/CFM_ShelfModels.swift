@@ -394,6 +394,7 @@ final class ShelfSession: ObservableObject, Identifiable {
     @Published var isCommandBarOpen: Bool = false
     @Published var isCustomizeOpen: Bool = false
     @Published var isDropTargeted: Bool = false
+    @Published var isHovered: Bool = false
     @Published var isOptionHeld: Bool = false
     @Published var isProcessing: Bool = false
     @Published var statusMessage: String?

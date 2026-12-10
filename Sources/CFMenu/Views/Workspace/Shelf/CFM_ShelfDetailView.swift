@@ -6,6 +6,7 @@ import SwiftUI
 
 struct ShelfDetailView: View {
     @ObservedObject var session: ShelfSession
+    weak var controller: ShelfWindowController? = nil
     @ObservedObject private var shelfService = ShelfService.shared
     @State private var shareAnchor = ShelfSharePickerAnchor.Anchor()
     @State private var renamingItem: ShelfItem?
@@ -40,22 +41,26 @@ struct ShelfDetailView: View {
             .buttonStyle(.plain)
             .help("Show the previous screen")
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(session.displayTitle)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .lineLimit(1)
-                if !session.selectedItemIDs.isEmpty {
-                    Text("Selected: \(session.selectedItemIDs.count)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(session.subtitleText)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.displayTitle)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                    if !session.selectedItemIDs.isEmpty {
+                        Text("Selected: \(session.selectedItemIDs.count)")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(session.subtitleText)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .allowsHitTesting(false)
+                Spacer(minLength: 0)
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(ShelfWindowDragHandle(controller: controller))
 
             Menu {
                 ForEach(ShelfSortMode.allCases) { mode in
@@ -120,7 +125,9 @@ struct ShelfDetailView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            .allowsHitTesting(false)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(ShelfWindowDragHandle(controller: controller))
         } else {
             ScrollView {
                 if session.displayMode == .grid {
@@ -312,7 +319,8 @@ struct ShelfDetailView: View {
             .disabled(session.activeFileURLs.isEmpty)
             .background(ShelfSharePickerAnchor(anchor: shareAnchor))
 
-            Spacer()
+            ShelfWindowDragHandle(controller: controller)
+                .frame(maxWidth: .infinity, height: 26)
 
             Button {
                 ShelfService.shared.performAction(.clearShelf, on: session)
