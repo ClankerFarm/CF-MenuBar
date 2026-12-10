@@ -320,7 +320,8 @@ struct ShelfDetailView: View {
             .background(ShelfSharePickerAnchor(anchor: shareAnchor))
 
             ShelfWindowDragHandle(controller: controller)
-                .frame(maxWidth: .infinity, height: 26)
+                .frame(maxWidth: .infinity)
+                .frame(height: 26)
 
             Button {
                 ShelfService.shared.performAction(.clearShelf, on: session)
