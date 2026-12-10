@@ -59,7 +59,8 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = false
+        panel.isMovable = true
+        panel.isMovableByWindowBackground = true
         panel.acceptsMouseMovedEvents = true
         syncCollectionBehavior()
 
@@ -316,12 +317,27 @@ final class ShelfWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) {
-        guard !isSnapping,
-              session.dockedEdge == nil || session.isDockExpanded,
+        guard !isSnapping else { return }
+        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+        if NSEvent.pressedMouseButtons != 0 {
+            preDetailOrigin = nil
+            if let edge = session.dockedEdge, session.isDockExpanded,
+               let visible = screen?.visibleFrame {
+                let draggedOut = (edge == .left && panel.frame.minX > visible.minX + 40)
+                    || (edge == .right && panel.frame.maxX < visible.maxX - 40)
+                if draggedOut {
+                    session.dockedEdge = nil
+                    session.isDockExpanded = false
+                    session.isRetracted = false
+                    preDockFrame = nil
+                }
+            }
+        }
+        guard session.dockedEdge == nil || session.isDockExpanded,
               UserDefaults.standard.bool(forKey: DefaultsKey.shelfSnapWindows),
               !NSEvent.modifierFlags.contains(.command) else { return }
 
-        guard let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        guard let screen else { return }
         let visible = screen.visibleFrame
         var frame = panel.frame
         let threshold: CGFloat = 14

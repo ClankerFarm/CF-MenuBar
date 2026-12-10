@@ -464,7 +464,7 @@ struct NotchCapsuleAgentStrip: View {
                 NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
                     let text = reading(at: date, live: live)
                     Text(text)
-                        .font(Font(CapsuleLayout.readingFont as CTFont))
+                        .font(Font(CapsuleLayout.agentReadingFont as CTFont))
                         .foregroundStyle(working.first?.tint ?? .white)
                         .lineLimit(1).fixedSize()
                         // A reading that gains a digit, like an hour passing,

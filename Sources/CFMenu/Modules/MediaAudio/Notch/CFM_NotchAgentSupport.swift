@@ -226,11 +226,11 @@ enum NotchAgentSupport {
 
     /// A wing is never narrower than the music strip's, nor wide enough to
     /// crowd the menus beside the camera.
-    static let stripWingRange: ClosedRange<CGFloat> = 44...80
+    static let stripWingRange: ClosedRange<CGFloat> = 38...68
     /// Air between the camera and what sits beside it.
-    static let stripCameraGap: CGFloat = 6
+    static let stripCameraGap: CGFloat = 4
 
-    static func stripTextSize(height: CGFloat) -> CGFloat { min(15, height - 7) }
+    static func stripTextSize(height: CGFloat) -> CGFloat { min(12.5, max(10, height - 10)) }
 
     /// What the strip shows beside the camera while agents work: the reading
     /// the person chose, or the time elapsed while that one is unknown.
@@ -299,12 +299,12 @@ enum NotchAgentSupport {
 
     // MARK: Layout
 
-    static let spacing: CGFloat = 10
-    static let cardHeight: CGFloat = 96
-    static let chartHeight: CGFloat = 118
+    static let spacing: CGFloat = 8
+    static let cardHeight: CGFloat = 90
+    static let chartHeight: CGFloat = 110
     /// An account card also says when it was checked, and the Resets card
     /// beside account cards names the account its resets belong to.
-    static let accountCardHeight: CGFloat = 116
+    static let accountCardHeight: CGFloat = 110
     /// An account card's reading, checked every five minutes, has missed two.
     static let accountStaleness: TimeInterval = 10 * 60
     /// Below this width every card takes a row of its own.
@@ -364,9 +364,9 @@ enum NotchAgentSupport {
         if row.contains(where: \.card.fullWidth) { return chartHeight }
         let base = row.contains { $0.accountID != nil || $0.namesDefaultAccount } ? accountCardHeight : cardHeight
         guard let count = row.first(where: { $0.idleProviderCount > 0 })?.idleProviderCount else { return base }
-        // Vertical padding, header and header gap take 44 points. Each idle
+        // Vertical padding, header and header gap take 40 points. Each idle
         // mark needs 15 points, with a 5-point gap between providers.
-        return max(base, 44 + 15 * CGFloat(count) + 5 * CGFloat(count - 1))
+        return max(base, 40 + 15 * CGFloat(count) + 5 * CGFloat(count - 1))
     }
 
     /// An account card's line in place of its windows while it has none, or

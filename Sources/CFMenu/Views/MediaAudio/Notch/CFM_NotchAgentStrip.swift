@@ -34,7 +34,7 @@ struct NotchAgentStrip: View {
         let working = working(live)
         let tint = working.first?.tint ?? .white
         let budget = geometry.compactActivityContentHeight - NotchLayout.compactEdgeGap * 2
-        let iconSize = min(working.count > 1 ? 11.0 : 14.0, max(8, budget - 4))
+        let iconSize = min(working.count > 1 ? 10.0 : 12.0, max(8, budget - 4))
         let textSize = NotchAgentSupport.stripTextSize(height: geometry.compactActivityContentHeight)
         let iconInset = !geometry.compactActivityUsesFooter
             ? geometry.compactActivityEdgeInset(boxHeight: iconSize + 4, radius: (iconSize + 4) / 2) : 0
@@ -55,7 +55,7 @@ struct NotchAgentStrip: View {
             Color.clear.frame(width: geometry.compactActivityCameraGap)
             Button { service.openActivity(.agents) } label: {
                 Group {
-                    if geometry.compactActivityWingWidth >= 42 {
+                    if geometry.compactActivityWingWidth >= 34 {
                         NotchAgentReadoutTimeline(readout: NotchAgentReadout(rawValue: readout) ?? .elapsed) { date in
                             let text = reading(at: date, live: live)
                             Text(text)
@@ -141,19 +141,19 @@ struct NotchAgentRestingWing: View {
             if leading {
                 NotchAgentRing(value: used ? limit.window.usedFraction : limit.window.remainingFraction,
                                tint: tint, lineWidth: 2)
-                    .frame(width: 11, height: 11)
+                    .frame(width: 10, height: 10)
             } else {
                 Text(AgentFormat.percent(used ? limit.window.usedFraction : limit.window.remainingFraction))
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: 8.5, weight: .medium))
                     .monospacedDigit()
                     .lineLimit(1)
             }
         } else if let provider = AgentProvider.allCases.first(where: snapshot.seen.contains) {
             if leading {
-                NotchAgentMark(provider: provider, size: 10)
+                NotchAgentMark(provider: provider, size: 9)
             } else {
                 Text(AgentFormat.cost(snapshot, for: .today))
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: 8.5, weight: .medium))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)

@@ -981,6 +981,7 @@ enum NotchCapsuleLayout {
     /// A level's reading, with digits of one width, so it never jitters.
     static let levelFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     static let readingFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+    static let agentReadingFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
     static let smallFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
 
     /// The widest each kind of strip grows, in points of capsule.
@@ -1067,7 +1068,7 @@ enum NotchCapsuleLayout {
     static func barsHeight(_ geometry: NotchGeometry) -> CGFloat { min(16, max(6, geometry.stripBodyHeight - 8)) }
 
     /// Two working agents share a smaller mark, each in a frame wider than it.
-    static func agentMarkSize(working: Int) -> CGFloat { working > 1 ? 10 : 12 }
+    static func agentMarkSize(working: Int) -> CGFloat { working > 1 ? 9 : 11 }
     static func agentMarksWidth(working: Int) -> CGFloat {
         let count = max(1, working)
         return CGFloat(count) * (agentMarkSize(working: count) * 1.45 + 1) + CGFloat(count - 1)
@@ -1178,7 +1179,7 @@ enum NotchCapsuleLayout {
     /// Working agents' marks and the reading the person chose.
     static func agentSurface(reading: String, working: Int, geometry: NotchGeometry) -> CGSize {
         let content = agentMarksWidth(working: working) + spacing
-            + width(NotchAgentSupport.readingShape(reading), font: readingFont)
+            + width(NotchAgentSupport.readingShape(reading), font: agentReadingFont)
         return surface(content: content, maximum: Maximum.activity, geometry: geometry)
     }
 
@@ -2577,6 +2578,7 @@ struct NotchGeometry: Equatable {
                          max(NotchAgentSupport.stripWingRange.lowerBound, wing.isFinite ? wing.rounded(.up) : 0))
         compact.compactSideRoom = room.isFinite && room >= NotchAgentSupport.stripWingRange.lowerBound ? min(fitted, room) : 0
         compact.minimumCompactWidth = cameraWidth + fitted * 2
+        compact.minimumWing = NotchAgentSupport.stripWingRange.lowerBound
         compact.allowsActivityFooter = false
         return compact
     }

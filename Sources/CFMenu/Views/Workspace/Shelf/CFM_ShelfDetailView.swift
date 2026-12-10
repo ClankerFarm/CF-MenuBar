@@ -395,6 +395,7 @@ private final class ShelfItemDragNSView: NSView, NSDraggingSource {
     private var mouseDownPoint: NSPoint?
     private var didStartDrag = false
 
+    override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {

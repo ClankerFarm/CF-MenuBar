@@ -2,6 +2,10 @@
 
 All notable changes to `ClankerBar` will be documented in this file.
 
+## [0.3.4] - 2026-12-10
+
+- Shelf and Dynamic Island improvements.
+
 ## [0.3.3] - 2026-12-09
 
 - General improvements and stability fixes.

@@ -58,6 +58,7 @@ struct ShelfRootContainerView: View {
                 .offset(x: edge == .left ? 2 : -2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
     }
 
     private var mainCardView: some View {
@@ -65,13 +66,16 @@ struct ShelfRootContainerView: View {
         return ZStack {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(.ultraThickMaterial)
+                .allowsHitTesting(false)
             if tint != .clear {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(tint.opacity(0.14))
+                    .allowsHitTesting(false)
             }
             if session.isDropTargeted {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(Color.accentColor.opacity(0.12))
+                    .allowsHitTesting(false)
             }
 
             if session.isDetailOpen {
@@ -98,6 +102,7 @@ struct ShelfRootContainerView: View {
                         : (tint != .clear ? tint.opacity(0.45) : Color.white.opacity(0.20)),
                     lineWidth: session.isDropTargeted ? 2.0 : 0.75
                 )
+                .allowsHitTesting(false)
         )
         .popover(isPresented: $session.isCustomizeOpen, arrowEdge: .trailing) {
             ShelfCustomizePopover(session: session)
@@ -201,9 +206,11 @@ struct ShelfRootContainerView: View {
             Image(systemName: "tray.and.arrow.down")
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(.secondary)
+                .allowsHitTesting(false)
             Text("Drop files here")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
+                .allowsHitTesting(false)
 
             if !ShelfService.shared.recentShelves.isEmpty {
                 Button {
@@ -283,6 +290,7 @@ struct ShelfRootContainerView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
     }
 
     private var recentActionsOverlay: some View {
@@ -471,6 +479,7 @@ private final class ShelfSurfaceNSView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
@@ -558,6 +567,7 @@ private final class ShelfStackDragNSView: NSView, NSDraggingSource {
     private var mouseDownPoint: NSPoint?
     private var didDrag = false
 
+    override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {

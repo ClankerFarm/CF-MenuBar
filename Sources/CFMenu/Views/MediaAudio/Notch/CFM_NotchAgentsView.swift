@@ -228,7 +228,7 @@ private struct NotchAgentLimitReading: View {
 
     private var reading: some View {
         Text(share)
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(tint)
             .fixedSize()
@@ -530,7 +530,7 @@ private struct NotchAgentSpendCard: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(amount)
-                        .font(.system(size: 22, weight: .medium, design: .rounded))
+                        .font(.system(size: 19, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .lineLimit(1)
@@ -880,7 +880,7 @@ private struct NotchAgentActivityCard: View {
         let amount = value(total, byCost: byCost, partial: partial)
         return VStack(alignment: .leading, spacing: 2) {
             Text(amount)
-                .font(.system(size: 17, weight: .medium, design: .rounded))
+                .font(.system(size: 15.5, weight: .medium, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
